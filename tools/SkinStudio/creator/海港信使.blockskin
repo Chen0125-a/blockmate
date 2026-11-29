@@ -1,0 +1,63 @@
+{
+  "format": "blockskin",
+  "version": 1,
+  "size": 64,
+  "name": "海港信使",
+  "bodyProfile": "soft15",
+  "palette": {
+    "H": "#433954",
+    "K": "#614E64",
+    "F": "#F5CDB8",
+    "I": "#334865",
+    "W": "#FFF3D7",
+    "J": "#93CFBE",
+    "B": "#3B697B",
+    "N": "#314252",
+    "S": "#5E7B8A",
+    "C": "#CB875F"
+  },
+  "parts": {
+    "head": {
+      "fill": "H",
+      "front": "HHHHHHHH/KKHHHHKK/HKKHKKHH/HFFFHFFH/HWIFFIWH/HFFFFFFH/KFFCCFFK/KFFFFFFK",
+      "back": "HHHHHHHH/KKKHHHHH/HHKKKKHH/HHHHHHHH/HHHHHHHH/KHHHHHHK/KKHHHHKK/HHKHHKHH"
+    },
+    "torso": {
+      "fill": "B",
+      "front": "WWFFFFWW/BWWFFWWB/BBWWWWBB/BBBJJBBB/BBJJBJBB/BBJBBJBB/BBBBBBBB/BBBBBBBB/BBBBWBBB/BBBBBBBB/NNNNNNNN/SSSSSSSS",
+      "back": "WWWWWWWW/WWWWWWWW/BWWWWWWB/BBWWWWBB/BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB/BBBBBBBB/NNNNNNNN/SSSSSSSS"
+    },
+    "leftArm": {
+      "fill": "B",
+      "front": "BBBB/BBBB/BBBB/JJJJ/BBBB/BBBB/BBBB/BBBB/WWWW/JJJJ/FFFF/FFFF",
+      "back": "BBBB/BBBB/BBBB/JJJJ/BBBB/BBBB/BBBB/BBBB/WWWW/JJJJ/FFFF/FFFF",
+      "left": "BBBB/BBBB/BBBB/JJJJ/BBBB/BBBB/BBBB/BBBB/WWWW/JJJJ/FFFF/FFFF",
+      "right": "BBBB/BBBB/BBBB/JJJJ/BBBB/BBBB/BBBB/BBBB/WWWW/JJJJ/FFFF/FFFF",
+      "bottom": "F"
+    },
+    "rightArm": {
+      "fill": "B",
+      "front": "BBBB/BBBB/BBBB/JJJJ/BBBB/BBBB/BBBB/BBBB/WWWW/JJJJ/FFFF/FFFF",
+      "back": "BBBB/BBBB/BBBB/JJJJ/BBBB/BBBB/BBBB/BBBB/WWWW/JJJJ/FFFF/FFFF",
+      "left": "BBBB/BBBB/BBBB/JJJJ/BBBB/BBBB/BBBB/BBBB/WWWW/JJJJ/FFFF/FFFF",
+      "right": "BBBB/BBBB/BBBB/JJJJ/BBBB/BBBB/BBBB/BBBB/WWWW/JJJJ/FFFF/FFFF",
+      "bottom": "F"
+    },
+    "leftLeg": {
+      "fill": "N",
+      "front": "SSSS/NNNS/NNNS/NNNN/NNNN/NNNN/NNNN/SSSS/CCCC/CCCC/NNNN/NNNN",
+      "back": "SSSS/NNNS/NNNS/NNNN/NNNN/NNNN/NNNN/SSSS/CCCC/CCCC/NNNN/NNNN",
+      "left": "SSSS/NNNS/NNNS/NNNN/NNNN/NNNN/NNNN/SSSS/CCCC/CCCC/NNNN/NNNN",
+      "right": "SSSS/NNNS/NNNS/NNNN/NNNN/NNNN/NNNN/SSSS/CCCC/CCCC/NNNN/NNNN",
+      "bottom": "N"
+    },
+    "rightLeg": {
+      "fill": "N",
+      "front": "SSSS/SNNN/SNNN/NNNN/NNNN/NNNN/NNNN/SSSS/CCCC/CCCC/NNNN/NNNN",
+      "back": "SSSS/SNNN/SNNN/NNNN/NNNN/NNNN/NNNN/SSSS/CCCC/CCCC/NNNN/NNNN",
+      "left": "SSSS/SNNN/SNNN/NNNN/NNNN/NNNN/NNNN/SSSS/CCCC/CCCC/NNNN/NNNN",
+      "right": "SSSS/SNNN/SNNN/NNNN/NNNN/NNNN/NNNN/SSSS/CCCC/CCCC/NNNN/NNNN",
+      "bottom": "N"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+work/
+build/
+.godot/
+.vs/
+bin/
+obj/
+__pycache__/
+*.pyc
+.venv/

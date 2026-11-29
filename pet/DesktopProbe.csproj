@@ -1,0 +1,16 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <DebugType Condition="'$(Configuration)' == 'ExportRelease'">none</DebugType>
+    <DebugSymbols Condition="'$(Configuration)' == 'ExportRelease'">false</DebugSymbols>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Editor/Debug includes GodotSharpEditor; the existing export lock is win-x64 without it. -->
+    <NuGetLockFilePath Condition="'$(Configuration)' == 'Debug'">packages.debug.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tests/**/*.cs;work/**/*.cs;build/**/*.cs" />
+  </ItemGroup>
+</Project>

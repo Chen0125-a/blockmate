@@ -1,0 +1,48 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0, 0, 0, 0)
+
+config/name="Desktop Probe"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=512
+window/size/viewport_height=512
+window/size/transparent=true
+window/size/no_focus=true
+window/per_pixel_transparency/allowed=true
+
+[dotnet]
+
+project/assembly_name="DesktopProbe"
+
+[input_devices]
+
+buffering/agile_event_flushing=false
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0, 0, 0, 0)
+viewport/transparent_background=true
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=120
+jolt_physics_3d/simulation/continuous_cd_movement_threshold=0.25
+jolt_physics_3d/simulation/continuous_cd_max_penetration=0.01
+jolt_physics_3d/simulation/penetration_slop=0.002
