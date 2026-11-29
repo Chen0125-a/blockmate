@@ -110,7 +110,7 @@ internal sealed class SkinAtlas
     {
         var info=new FileInfo(file);
         if(info.Extension.Equals(".zip",StringComparison.OrdinalIgnoreCase))return BlockSkin.OpenZip(info.FullName);
-        if(info.Extension.Equals(".blockskin",StringComparison.OrdinalIgnoreCase)||info.Extension.Equals(".json",StringComparison.OrdinalIgnoreCase)){
+        if(BlockSkin.IsSkinFile(info.Name)){
             if(info.Length>BlockSkin.MaxBytes)throw new InvalidDataException("AI 作品超过 192 KiB。");
             return BlockSkin.Parse(File.ReadAllText(info.FullName,LibraryStore.Utf8));
         }

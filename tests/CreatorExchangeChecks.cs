@@ -120,6 +120,10 @@ internal static class CreatorExchangeChecks {
         object zipped=Call(atlas,null,"Open",path);
         Check(((byte[])atlas.GetField("Pixels",Flags).GetValue(zipped)).SequenceEqual((byte[])atlas.GetField("Pixels",Flags).GetValue(Parse(sample))),"ZIP returns the original skin pixels");
         write("second.blockskin",sample);reject();
+        fresh();write("作品/海港信使.JSON",sample);
+        var jsonSkin=Call(atlas,null,"Open",path);
+        Check(((byte[])atlas.GetField("Pixels",Flags).GetValue(jsonSkin)).SequenceEqual((byte[])atlas.GetField("Pixels",Flags).GetValue(zipped)),"A single JSON attachment in a ZIP imports the same pixels");
+        write("second.json",sample);reject();
         fresh();write("note.txt","a plain document");reject();
         fresh();write("too-large.blockskin",new String('x',192*1024+1));reject();
     }
@@ -244,6 +248,77 @@ internal static class CreatorExchangeChecks {
         Console.WriteLine("PASS fresh gray model, transparent outer layer, visible creation, drawing, dirty prompt choices, save/wear/reopen, and fine resolution.");
     }
     static void Reject(string text){try{Parse(text);}catch(TargetInvocationException){return;}throw new Exception("Bad input unexpectedly accepted");}
+    static void CheckInvalidFile(Type atlas,string file,string contents,string expected){
+        File.WriteAllText(file,contents);
+        try{Call(atlas,null,"Open",file);}
+        catch(TargetInvocationException ex){
+            Check(ex.InnerException is InvalidDataException && ex.InnerException.Message.Contains(expected),"File feedback: "+ex.InnerException.Message);
+            return;
+        }
+        throw new Exception("Malformed attachment was accepted");
+    }
+    static void CheckJsonExport(Type atlas,object skin,string file,string expectedFormat){
+        var parser=asm.GetType("BlockSkin",true);
+        Call(parser,null,"ExportJson",skin,file);
+        var record=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file));
+        Check((string)record["format"]==expectedFormat,"JSON representation "+expectedFormat);
+        var imported=Call(atlas,null,"Open",file);
+        Check(((byte[])atlas.GetField("Pixels",Flags).GetValue(skin)).SequenceEqual((byte[])atlas.GetField("Pixels",Flags).GetValue(imported)),"Exact RGBA round trip");
+        foreach(string field in new[]{"Name","Size","BodyProfile"})
+            Check(Object.Equals(atlas.GetField(field,Flags).GetValue(skin),atlas.GetField(field,Flags).GetValue(imported)),"Round trip "+field);
+    }
+    static void CheckUpgradeBackup(Type atlas,string root,string template){
+        Type backup=asm.GetType("ProfileBackup",true);
+        string library=Path.Combine(root,"StudioLibrary"),selection=Path.Combine("Skins","skin-selection.v1.json");
+        string folders=Path.Combine(root,"Backups"),marker=Path.Combine(root,"studio-profile-version.txt");
+        string[] records=Directory.GetFiles(library).Select(p=>Path.Combine("StudioLibrary",Path.GetFileName(p))).Concat(new[]{selection}).ToArray();
+        Call(backup,null,"Prepare",root,new Version(0,6,8),true);
+        string snapshot=Directory.GetDirectories(folders).Single();
+        string restored=Path.Combine(root,"recovered-profile");
+        foreach(string relative in records){
+            string copy=Path.Combine(snapshot,relative),target=Path.Combine(restored,relative);
+            Check(File.ReadAllBytes(copy).SequenceEqual(File.ReadAllBytes(Path.Combine(root,relative))),"Backup preserves "+relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target));File.Copy(copy,target);
+        }
+        var chosen=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(restored,selection)));
+        var studio=asm.GetType("StudioForm",true);
+        using(var form=(Form)Activator.CreateInstance(studio,Flags,null,new object[]{restored,template,(Action)delegate{}},null)){
+            var doc=studio.GetField("doc",Flags).GetValue(form);
+            Check((string)atlas.GetField("Id",Flags).GetValue(doc)==(string)chosen["sourceWork"],"Recovered library opens the editable worn work");
+        }
+        Call(backup,null,"Prepare",root,new Version(0,6,8),false);
+        Check(Directory.GetDirectories(folders).Length==1,"Same portable version does not duplicate a backup");
+        using(File.Open(Path.Combine(root,selection),FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+            bool failed=false;
+            try{Call(backup,null,"Prepare",root,new Version(0,6,9),false);}
+            catch(TargetInvocationException ex){failed=ex.InnerException is IOException;}
+            Check(failed&&File.ReadAllText(marker)=="0.6.8"&&Directory.GetDirectories(folders).Length==1,"Incomplete backup cannot advance the version or replace a good backup");
+        }
+        Call(backup,null,"Prepare",root,new Version(0,6,9),false);
+        Check(File.ReadAllText(marker)=="0.6.9"&&Directory.GetDirectories(folders).Length==2,"Retry the portable backup after unlocking the file");
+    }
+    static void CheckHandbook(Form studio,string root){
+        var manual=studio.MainMenuStrip.Items.OfType<ToolStripMenuItem>().Single(m=>m.Text=="创作手册");
+        Check(!manual.HasDropDownItems && manual.ShortcutKeys==Keys.F1,"The handbook opens directly with one menu item or F1");
+        bool opened=false;
+        using(var timer=new Timer{Interval=100}){
+            timer.Tick+=delegate{
+                var guide=Application.OpenForms.Cast<Form>().SingleOrDefault(f=>f.GetType().Name=="CreatorGuide");
+                if(guide==null)return;
+                timer.Stop();
+                try{
+                    var actions=Tree(guide).OfType<Button>().ToArray();
+                    Check(actions.Length==2 && ((Button)guide.AcceptButton).Text=="复制提示词" && ((Button)guide.CancelButton).Text=="关闭","One creation action and a close button");
+                    Check(Tree(guide).OfType<Label>().Any(l=>l.Text.Contains(".json")),"Handbook names the returned file");
+                    Screenshot(guide,Path.Combine(root,"creator-handbook.png"));
+                    opened=true;
+                }finally{guide.Close();}
+            };
+            timer.Start();
+            var f1=Message.Create(studio.Handle,0x0100,(IntPtr)Keys.F1,IntPtr.Zero);
+            Check(studio.PreProcessMessage(ref f1) && opened,"F1 opens the visible handbook");
+        }
+    }
     static void CheckSettings(string folder,string root,string template,string selection,object work){
         Type atlas=asm.GetType("SkinAtlas",true),settingsType=asm.GetType("SettingsForm",true);
         byte[] basePixels=(byte[])atlas.GetField("Pixels",Flags).GetValue(Call(atlas,null,"Open",template));
@@ -299,10 +374,22 @@ internal static class CreatorExchangeChecks {
             string text=(string)Call(parser,null,"Embedded","CreatorSample");
             CheckArchive(root,atlas,text);
             string brief=(string)Call(parser,null,"Embedded","CreatorGuide");
-            Check(brief.Contains("soft125"),"Embedded guide");
-            var syntax=Call(parser,null,"ParseReply",brief);
+            Check(brief.Contains("soft125") && brief.Contains("角色名.json") && brief.Contains("36 面"),"Embedded file and drawing instructions");
+            string fence="```json";
+            int start=brief.IndexOf(fence,StringComparison.Ordinal);
+            int end=brief.IndexOf("```",start+fence.Length,StringComparison.Ordinal);
+            Check(start>=0 && end>start,"Embedded syntax example");
+            string file=Path.Combine(root,"AI 皮肤.json");
+            File.WriteAllText(file,brief.Substring(start+fence.Length,end-start-fence.Length).Trim());
+            var syntax=Call(atlas,null,"Open",file);
             Check((string)atlas.GetField("Name",Flags).GetValue(syntax)=="语法示例","The public AI brief includes one valid minimal example");
+            CheckInvalidFile(atlas,file,"{}","皮肤标记");
+            CheckInvalidFile(atlas,file,text.Replace("HHHHHHHH/KKHHHHKK","HHHHHHHH/KKHH"),"head.front 第 2 行实际 4 格，需要 8 格");
+            CheckInvalidFile(atlas,file,text.Replace("HHHHHHHH/KKHHHHKK","HHHHHHHH"),"head.front 实际 7 行，需要 8 行");
+            File.WriteAllText(file,text);
             var example=Parse(text);
+            string export=Path.Combine(root,"导出作品.json");
+            CheckJsonExport(atlas,example,export,"blockskin");
             Check((string)atlas.GetField("BodyProfile",Flags).GetValue(example)=="soft125","New female profile");
             Reject(text.Replace("HHHHHHHH/KKHHHHKK","HH/KKHHHHKK"));Reject(text.Replace("#433954","C:/bad"));Reject(text.Replace("soft125","unknown"));
             foreach(string old in new[]{"soft15","full2"}){
@@ -319,6 +406,7 @@ internal static class CreatorExchangeChecks {
             foreach(var part in parts.Values){var item=(Dictionary<string,object>)part;foreach(var key in item.Keys.ToArray()){if(key!="fill")item.Remove(key);}}
             var head=(Dictionary<string,object>)parts["head"];head["back"]="J";head["outer"]=new Dictionary<string,object>{{"front","W"},{"top","."}};
             var texture=Parse(json.Serialize(map));var bytes=(byte[])atlas.GetField("Pixels",Flags).GetValue(texture);
+            CheckJsonExport(atlas,texture,export,"blockskin");
             var view=asm.GetType("SkinView",true);
             for(int p=0;p<128*128;p++)if((bool)Call(view,null,"IsBase",p,128))Check(bytes[4*p+3]==255,"Opaque base");
             int pos=(int)Call(view,null,"FacePixel",0,4,true,128);Check(bytes[4*pos+3]==0,"Upper transparent");
@@ -327,8 +415,11 @@ internal static class CreatorExchangeChecks {
             using(var form=(Form)Activator.CreateInstance(type,Flags,null,new object[]{root,template,(Action)delegate{}},null)){
                 form.ShowInTaskbar=false;form.StartPosition=FormStartPosition.Manual;form.Location=new Point(-16000,-16000);
                 form.Show();Application.DoEvents();
-                Action<bool> load=delegate(bool apply){Call(type,form,"Receive",Parse(text),apply);};
-                load(true);load(true);
+                CheckHandbook(form,root);
+                Call(type,form,"Receive",Call(atlas,null,"Open",file),false);
+                Check(!File.Exists(selection),"Previewing a downloaded JSON preserves the worn skin");
+                Tree(form).OfType<Button>().Single(b=>b.Text=="保存新作品并穿上").PerformClick();
+                Call(type,form,"Receive",Call(atlas,null,"Open",file),true);
                 Check(Directory.GetFiles(Path.Combine(root,"StudioLibrary"),"*.work").Length==1,"Reapplying created duplicates");
                 var worn=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(selection));
                 Check((string)worn["bodyProfile"]=="soft125","Wear record");
@@ -402,27 +493,18 @@ internal static class CreatorExchangeChecks {
                     }
                 }
             }
+            CheckUpgradeBackup(atlas,root,template);
+            int detail=(int)Call(view,null,"FacePixel",0,0,true,128)*4;
+            bytes[detail+3]=127;
+            CheckJsonExport(atlas,texture,export,"skinstudio");
+            bytes[detail+3]=255;
+            int shades=0;
+            for(int p=0;p<128*128&&shades<70;p++)if((bool)Call(view,null,"IsBase",p,128)){bytes[p*4]=(byte)shades++;}
+            CheckJsonExport(atlas,texture,export,"skinstudio");
             CheckSettings(Path.GetDirectoryName(Path.GetFullPath(args[0])),root,template,selection,texture);
-            using(var paste=(Form)Activator.CreateInstance(asm.GetType("PasteSkinDialog",true),true)){
-                paste.ShowInTaskbar=false;paste.StartPosition=FormStartPosition.Manual;paste.Location=new Point(-16000,-16000);
-                paste.Show();Application.DoEvents();var input=Tree(paste).OfType<TextBox>().Single();
-                input.Text="{}";Tree(paste).OfType<Button>().First(b=>b.Text=="预览").PerformClick();Application.DoEvents();
-                Check(paste.DialogResult==DialogResult.None&&Tree(paste).Any(c=>c.Text.Contains("缺少 format")),"Paste error must remain visible");
-                var repair=Tree(paste).OfType<Button>().Single(b=>b.Text=="复制修正要求");
-                var preview=Tree(paste).OfType<Button>().Single(b=>b.Text=="预览");
-                Check(repair.Visible,"Repair is offered after invalid JSON");
-                string block="```json\r\n"+text+"\r\n```";
-                input.Text=block+"\r\n另一个版本\r\n"+block;preview.PerformClick();
-                Check(paste.DialogResult==DialogResult.None&&Tree(paste).Any(c=>c.Text.Contains("最终作品的一个")),"Several candidates require choosing one");
-                input.Text=text.Replace("HHHHHHHH/KKHHHHKK","HHHHHHHH/KKHH");preview.PerformClick();
-                Check(Tree(paste).Any(c=>c.Text.Contains("head.front 第 2 行实际 4 格，需要 8 格")),"Wrong texel count names face, row, expected and actual");
-                input.Text=text.Replace("HHHHHHHH/KKHHHHKK","HHHHHHHH");preview.PerformClick();
-                Check(Tree(paste).Any(c=>c.Text.Contains("head.front 实际 7 行，需要 8 行")),"Wrong row count is actionable");
-                input.Text="背面按同款服装补画。\r\n"+block+"\r\n请旋转模型检查背部。";
-                Check(!repair.Visible,"Editing clears stale repair text");
-                Tree(paste).OfType<Button>().First(b=>b.Text=="保存并穿上").PerformClick();
-                Check(paste.DialogResult==DialogResult.OK&&(bool)paste.GetType().GetField("ApplyNow",Flags).GetValue(paste),"Paste a full AI reply with one fenced JSON");
-            }
+            Console.WriteLine("PASS share JSON exact RGBA/name/profile for 64/128 pixels, overlays, translucency and over 62 colors.");
+            Console.WriteLine("PASS recover library and current wear, preserve last backup on failure, retry, and skip repeat portable launches.");
+            Console.WriteLine("PASS F1 handbook and JSON file import, preview, save, wear, and ZIP compatibility.");
             Console.WriteLine("PASS native embedded guide/sample, 64/128 faces, malformed files, local save+wear+repeat.");
             Console.WriteLine("PASS reference sampling, corner order, undo, empty and partial selections, UV orientation and single-skin ZIP exchange.");
             Console.WriteLine("PASS preview header clicks and arrow keys, undo/redo, switching works, save/wear/reopen both profiles, minimum and widths 630/850/890/1100, and unclipped header text.");

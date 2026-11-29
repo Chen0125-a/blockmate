@@ -5,6 +5,7 @@ $out=[IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnre
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $sources=Get-ChildItem (Join-Path $PSScriptRoot 'native/*.cs') | Where-Object Name -ne 'StudioLauncher.cs' | ForEach-Object FullName
 $sources+=Join-Path $PSScriptRoot '../skin/ClothingProfile.cs'
+$sources+=Join-Path $PSScriptRoot '../distribution/ProfileBackup.cs'
 $wpf=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/WPF'
 $manifest=Join-Path $PSScriptRoot 'native/desktop.manifest'
 $guide=(Resolve-Path (Join-Path $PSScriptRoot 'creator/*.md')).Path

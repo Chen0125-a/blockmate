@@ -6,7 +6,7 @@
 
 ![橘子连帽衫在 Blockmate 工作室中的正面与背面](docs/preview.png)
 
-**[下载 Blockmate 0.6.7 Alpha 安装程序 · Windows x64](https://github.com/Chen0125-a/blockmate/releases/download/v0.6.7-alpha/Blockmate-0.6.7-alpha-Setup-x64.exe)**　·　[便携 ZIP、校验值和版本说明](https://github.com/Chen0125-a/blockmate/releases/tag/v0.6.7-alpha)
+**[下载 Blockmate 0.6.8 Alpha 安装程序 · Windows x64](https://github.com/Chen0125-a/blockmate/releases/download/v0.6.8-alpha/Blockmate-0.6.8-alpha-Setup-x64.exe)**　·　[便携 ZIP、校验值和版本说明](https://github.com/Chen0125-a/blockmate/releases/tag/v0.6.8-alpha)
 
 ## 第一次打开
 
@@ -20,21 +20,15 @@
 
 ## 只有一张参考图，也能做皮肤
 
-[看图制肤教程](docs/外部AI看图制肤.md) · [下载可直接发给 AI 的完整说明（TXT）](https://github.com/Chen0125-a/blockmate/releases/download/v0.6.7-alpha/Blockmate-AI-skin-guide.txt)
+1. 打开右上角 **创作手册**（F1），点 **复制提示词**。
+2. 把提示词和角色参考图一起发给能生成文件的看图 AI，下载它给你的 **.json 皮肤文件**。
+3. 回到工作室点 **导入…**，选中刚下载的文件。预览满意后点 **保存新作品并穿上**。
 
-在皮肤工作室按 F1，点「复制给 AI 的说明」。在自己的看图 AI 中附上角色图，把说明粘贴到同一条消息，再一起发送。拿到 `.blockskin` 附件就下载后点「导入」，收到 JSON 就选「创作帮助 → 粘贴 AI 作品 → 预览」。如果只得到效果图，请它返回完整 JSON。
+想分享自己画的皮肤，从 **皮肤库** 打开它，点 **导出 JSON…**。朋友用同一个「导入…」就能试穿，你也可以把这份文件交给 AI 改下一版。
 
-想保留脸和衣服上的特定图案，在 F1 中选「制作取样底稿…」，沿看得清的面点选四角。只露出局部的头甲或袖口可以直接附近照。0.6.7 的「复制补面要求」会带上完整文件格式以及每个部位的保留和待补清单，可连同图和底稿发进一个新 AI 对话。取得成品后，转到两侧与斜后方，看看纹样转角和装饰的左右位置。满意后点「保存新作品并穿上」，之后可在库中继续编辑。
+[看图制肤教程](docs/外部AI看图制肤.md) · [下载给 AI 的提示词（TXT）](https://github.com/Chen0125-a/blockmate/releases/download/v0.6.8-alpha/Blockmate-AI-skin-guide.txt)
 
-| 手里的东西 | 使用方法 |
-| --- | --- |
-| 一张角色照片、设定图或截图 | 用外部 AI 把特征翻译为分部位像素图，再回工作室预览 |
-| `.blockskin` 或对应的 JSON | 工作室可校验、预览、保存和穿上，适合外部 AI 和玩家交换 |
-| 以 `.blockskin.zip` 结尾的下载附件 | 包内只有一份 .blockskin 时直接导入；多份作品先解压再选择 |
-| `.skinstudio` | 可编辑备份，保留当前图素、底稿和体型 |
-| 64×64 / 128×128 经典宽臂皮肤 PNG | 按图集直接导入。PNG 只携带像素 |
-
-[给外部 AI 的文件规范](tools/SkinStudio/creator/AI创作说明.md) · [可导入的分享示例](tools/SkinStudio/creator/海港信使.blockskin)
+工作室也可导入已有的 `.blockskin`、`.skinstudio`、64×64 或 128×128 的经典宽臂皮肤 PNG，以及只含一件皮肤 JSON 或 .blockskin 的 ZIP。
 
 <details>
 <summary>查看实际工作室和桌面设置</summary>
@@ -44,6 +38,10 @@
 ![设置页显示当前穿戴的橘子连帽衫](docs/settings.png)
 
 </details>
+
+## 升级时保留自己的作品
+
+升级前先保存画稿。新版安装程序会先备份已有的皮肤库和当前穿戴，逐个文件校验，通过后才更新软件。使用便携版时，新版工作室首次打开也会先备份已有作品。要找回作品或搬到另一台电脑，可从「文件 → 打开升级备份文件夹…」找到按日期保存的副本。[备份与恢复](tools/distribution/quick-start.txt)
 
 ## 反馈与开发
 

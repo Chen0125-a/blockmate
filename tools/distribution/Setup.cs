@@ -80,8 +80,9 @@ internal sealed class InstallOptions
         Directory = Normalize(Directory);
         if (Directory.Length <= 3) throw new ArgumentException("请选择磁盘上的一个文件夹。");
         if (Repair && Previous != null && !Same(Directory, Previous)) throw new ArgumentException("修复当前版本时请使用已安装的位置。");
-        string personal = Normalize(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopStevePet"));
-        if (Same(Directory, personal) || Directory.StartsWith(personal + "\\", StringComparison.OrdinalIgnoreCase))
+        string personal = Normalize(ProfileBackup.DataRoot);
+        if (Same(Directory, personal) || Directory.StartsWith(personal + "\\", StringComparison.OrdinalIgnoreCase)
+            || personal.StartsWith(Directory + "\\", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("请选择个人皮肤数据目录以外的文件夹。");
         if (!Same(Directory, Previous) && System.IO.Directory.Exists(Directory))
             using (var items = System.IO.Directory.EnumerateFileSystemEntries(Directory).GetEnumerator())
@@ -104,14 +105,15 @@ internal sealed class InstallOptions
                     throw new InvalidDataException("安装包校验失败，请重新获取安装包。");
             string properties = "INSTALLFOLDER=\"" + Directory + "\" REBOOT=ReallySuppress";
             properties += " BLOCKMATEDESKTOP=" + (DesktopLink ? "1" : "0");
-            if (Repair)
+            if (Registered && Previous != null)
             {
-                string updater = Path.Combine(Directory, "Blockmate.exe");
+                string updater = Path.Combine(Previous, "Blockmate.exe");
                 if (File.Exists(updater))
                     using (var p = Process.Start(new ProcessStartInfo(updater,"--prepare-upgrade") { UseShellExecute = false }))
                         if (!p.WaitForExit(20000) || p.ExitCode != 0) return 1603;
-                properties += " REINSTALL=ALL REINSTALLMODE=vomus";
             }
+            ProfileBackup.Prepare(ProfileBackup.DataRoot, new Version(ProductIds.Version), true);
+            if (Repair) properties += " REINSTALL=ALL REINSTALLMODE=vomus";
             int code;
             if (legacyCustomProduct != null && !Repair)
                 code = LegacyMigration.Install(legacyCustomProduct, Previous, msi, properties, Log);

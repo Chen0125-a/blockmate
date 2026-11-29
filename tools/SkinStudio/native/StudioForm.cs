@@ -39,15 +39,21 @@ internal sealed class StudioForm:Form
         Command(file,"从基础皮肤新建",Keys.None,delegate{OpenNewDraft(BaseDocument,"已打开基础皮肤画稿。");});
         Command(file,"导入皮肤或作品…",Keys.Control|Keys.O,Import);
         Command(file,"导入并穿上…",Keys.None,delegate{ChooseWork(true);});
+        Command(file,"制作取样底稿…",Keys.None,delegate{using(var form=new ReferenceDraftForm())form.ShowDialog(this);});
         Command(file,"我的皮肤库…",Keys.Control|Keys.L,Library);file.DropDownItems.Add(new ToolStripSeparator());
         Command(file,"保存到皮肤库",Keys.Control|Keys.S,delegate{Save(false);});Command(file,"另存为新作品…",Keys.Control|Keys.Shift|Keys.S,delegate{Save(true);});
+        Command(file,"导出皮肤 JSON…",Keys.None,ExportJson);
         Command(file,"导出 PNG…",Keys.None,delegate{Export(false);});Command(file,"导出作品备份…",Keys.None,delegate{Export(true);});
+        Command(file,"打开升级备份文件夹…",Keys.None,delegate{Run(delegate{
+            string folder=ProfileBackup.Folder(root);
+            if(Directory.Exists(folder))System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder){UseShellExecute=true});
+            else MessageBox.Show(this,"有已保存作品时，升级会在这里留下皮肤库和当前穿戴的备份。","升级备份");
+        });});
         file.DropDownItems.Add(new ToolStripSeparator());Command(file,"应用到桌宠",Keys.Control|Keys.Enter,Wear);Command(file,"恢复桌宠默认皮肤",Keys.None,Restore);
         Command(file,"软件设置…",Keys.None,settings);
         undo=Command(edit,"撤销",Keys.None,delegate{History(false);});redo=Command(edit,"重做",Keys.None,delegate{History(true);});undo.ShortcutKeyDisplayString="Ctrl+Z";redo.ShortcutKeyDisplayString="Ctrl+Y";
-        var manual=AddMenu(menu,"创作帮助");manual.Alignment=ToolStripItemAlignment.Right;
-        Command(manual,"参考图与 AI 创作手册…",Keys.F1,OpenGuide);
-        Command(manual,"粘贴 AI 作品…",Keys.None,PasteWork);
+        var manual=AddMenu(menu,"创作手册");manual.Alignment=ToolStripItemAlignment.Right;
+        manual.ShortcutKeys=Keys.F1;manual.ToolTipText="创作手册 · F1";manual.Click+=delegate{OpenGuide();};
         grid=Command(view,"显示像素网格",Keys.None,delegate{canvas.Grid=!canvas.Grid;grid.Checked=canvas.Grid;canvas.Invalidate();});grid.Checked=true;
         Command(view,"画布适应窗口",Keys.None,canvas.Fit).ShortcutKeyDisplayString="0";Command(view,"角色角度复位",Keys.None,preview.ResetView);
         var angles=new ToolStripMenuItem("角色方向");view.DropDownItems.Add(angles);
@@ -61,9 +67,9 @@ internal sealed class StudioForm:Form
         };
         MainMenuStrip=menu;layout.Controls.Add(menu,0,0);
 
-        var top=Table(8,1);top.Dock=DockStyle.Fill;top.BackColor=Ink.Paper;top.Padding=new Padding(18,4,14,6);
+        var top=Table(9,1);top.Dock=DockStyle.Fill;top.BackColor=Ink.Paper;top.Padding=new Padding(18,4,14,6);
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        for(int i=2;i<8;i++)top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        for(int i=2;i<9;i++)top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var brand=Ink.Label("皮肤工作室",17,false,Ink.Text);brand.AutoSize=true;brand.Margin=new Padding(0,0,20,0);brand.Anchor=AnchorStyles.Left;top.Controls.Add(brand,0,0);
         var namePanel=Table(1,2);namePanel.Dock=DockStyle.Fill;namePanel.Padding=new Padding(4,2,8,0);
         namePanel.RowStyles.Add(new RowStyle(SizeType.Percent,43));namePanel.RowStyles.Add(new RowStyle(SizeType.Percent,57));
@@ -73,11 +79,14 @@ internal sealed class StudioForm:Form
         title.SizeChanged+=delegate{if(title.IsHandleCreated&&!title.Focused){title.Select(0,0);title.ScrollToCaret();}};
         namePanel.Controls.Add(nl,0,0);namePanel.Controls.Add(title,0,1);top.Controls.Add(namePanel,1,0);
         var library=SmallButton("皮肤库",Library);var import=SmallButton("导入…",Import);
+        var export=SmallButton("导出 JSON…",ExportJson);
+        tips.SetToolTip(export,"导出正在预览的皮肤，可分享给朋友或交给 AI 修改");
+        tips.SetToolTip(import,"打开 AI 生成的皮肤 JSON、皮肤 PNG 或作品备份 · Ctrl+O");
         historyBack=SmallButton("撤销",delegate{History(false);});historyForward=SmallButton("重做",delegate{History(true);});
         tips.SetToolTip(historyBack,"撤销上一步 · Ctrl+Z");tips.SetToolTip(historyForward,"重做 · Ctrl+Y / Ctrl+Shift+Z");
         var save=SmallButton("保存作品",delegate{Save(false);});wear=Ink.Button("保存新作品并穿上",SaveAndWear,true);wear.Padding=new Padding(7,3,7,3);
-        var actions=new[]{library,import,historyBack,historyForward,save,wear};
-        foreach(var secondary in new[]{library,import,historyBack,historyForward}){
+        var actions=new[]{library,import,export,historyBack,historyForward,save,wear};
+        foreach(var secondary in new[]{library,import,export,historyBack,historyForward}){
             secondary.BackColor=Ink.Paper;secondary.FlatAppearance.BorderSize=0;
         }
         historyBack.Margin=new Padding(9,1,0,1);save.Margin=new Padding(9,1,2,1);
@@ -153,6 +162,7 @@ internal sealed class StudioForm:Form
             }
             bool tiny=ClientSize.Width<670*scale;
             brand.Visible=!narrow;library.Visible=import.Visible=save.Visible=!tiny;
+            export.Visible=!tiny;
             // The full command set is also available in File on narrow displays.
         };
         FormClosing+=ClosingStudio;ResumeLayout(true);PerformAutoScale();
@@ -269,13 +279,13 @@ internal sealed class StudioForm:Form
     }
     void Import(){ChooseWork(false);}
     void ChooseWork(bool apply){
-        using(var dlg=new OpenFileDialog{Filter="皮肤与作品|*.blockskin;*.zip;*.json;*.skinstudio;*.png",Title=apply?"选择作品，保存并穿上":"导入皮肤或 AI 作品"})
+        using(var dlg=new OpenFileDialog{
+            Filter="支持的皮肤文件|*.json;*.png;*.skinstudio;*.blockskin;*.zip|AI 皮肤 (*.json)|*.json|皮肤图集 (*.png)|*.png|作品与压缩包|*.skinstudio;*.blockskin;*.zip",
+            Title=apply?"选择作品，保存并穿上":"导入皮肤"}){
             if(dlg.ShowDialog(this)==DialogResult.OK)Run(delegate{Receive(SkinAtlas.Open(dlg.FileName),apply);});
+        }
     }
-    void OpenGuide(){Run(delegate{using(var guide=new CreatorGuide()){if(guide.ShowDialog(this)==DialogResult.OK)PasteWork();}});}
-    void PasteWork(){using(var form=new PasteSkinDialog()){
-        if(form.ShowDialog(this)==DialogResult.OK)Run(delegate{Receive(form.Work,form.ApplyNow);});
-    }}
+    void OpenGuide(){Run(delegate{using(var guide=new CreatorGuide())guide.ShowDialog(this);});}
     void Receive(SkinAtlas next,bool apply){
         if(apply){
             var fitted=SkinView.Fitted(next.Pixels);
@@ -317,8 +327,15 @@ internal sealed class StudioForm:Form
         if(!recovered){next.Id=lib.SelectedId;next.Revision=Convert.ToInt32(entry["revision"]);}else next.Dirty=true;
         if(!LeaveDraft())return;earlierWorks.Clear();laterWorks.Clear();Use(next);Say(recovered?"已从备份恢复，保存后将生成新作品。":"已打开库中作品 · 第 "+next.Revision+" 版");
     }});}
+    string ExportName(){return String.Concat(doc.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));}
+    void ExportJson(){Run(delegate{
+        using(var dialog=new SaveFileDialog{Title="导出皮肤 JSON",FileName=ExportName(),Filter="皮肤 JSON (*.json)|*.json",DefaultExt="json",AddExtension=true}){
+            if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+            BlockSkin.ExportJson(doc,dialog.FileName);Say("已导出 "+Path.GetFileName(dialog.FileName));
+        }
+    });}
     void Export(bool backup){Run(delegate{
-        string safe=String.Concat(doc.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));
+        string safe=ExportName();
         using(var dlg=new SaveFileDialog{Title=(backup?"导出可继续编辑的作品备份":"导出 PNG 皮肤")+" · "+doc.Size+" × "+doc.Size,FileName=safe,Filter=backup?"工作室作品 (*.skinstudio)|*.skinstudio":"PNG 皮肤 (*.png)|*.png",DefaultExt=backup?"skinstudio":"png",AddExtension=true}){
             if(dlg.ShowDialog(this)!=DialogResult.OK)return;
             if(backup){var p=doc.Project();SkinAtlas.FromProject(p);SkinAtlas.WriteFile(dlg.FileName,LibraryStore.Utf8.GetBytes(LibraryStore.Json.Serialize(p)));}

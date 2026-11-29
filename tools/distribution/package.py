@@ -17,7 +17,7 @@ from verify_artifacts import check as check_artifacts
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-VERSION = '0.6.7'
+VERSION = '0.6.8'
 ARTIFACT = 'Blockmate-' + VERSION + '-alpha'
 RUNTIME = 'data_DesktopProbe_windows_x86_64'
 DEFAULT_HASH = '95762038bf829a4f3fc6c05485e616e771ea0e8432b819c319ed8c7edae43ee4'
@@ -205,7 +205,7 @@ def link_msi(stage, scratch, wix, product):
 def wrap_msi(msi, scratch, setup):
     pin=scratch/'InstallerPayload.cs'
     pin.write_text('internal static class InstallerPayload { public const string Sha256 = "'+digest(msi)+'"; }',encoding='ascii')
-    compile_app([HERE/'Setup.cs',HERE/'SetupWindow.cs',HERE/'LegacyMigration.cs',HERE/'StartupPreference.cs',scratch/'ProductIds.cs',pin],
+    compile_app([HERE/'Setup.cs',HERE/'SetupWindow.cs',HERE/'LegacyMigration.cs',HERE/'StartupPreference.cs',HERE/'ProfileBackup.cs',scratch/'ProductIds.cs',pin],
                 setup,scratch/'Blockmate.ico',[(msi,'Blockmate.msi'),(HERE/'installer-art/showcase.png','showcase.png')],HERE/'setup.manifest')
 
 

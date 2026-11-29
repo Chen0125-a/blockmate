@@ -42,7 +42,17 @@ internal sealed class DesktopProgram:ApplicationContext
         Front(settings);
     }
     void OpenStudio(){
-        if(studio==null||studio.IsDisposed){studio=new StudioForm(root,Path.Combine(folder,"assets","default.png"),OpenSettings);InstallIcon(studio);studio.FormClosed+=delegate{studio=null;TryExit();};}
+        if(studio==null||studio.IsDisposed){
+            var launcher=Path.Combine(folder,"Blockmate.exe");
+            if(File.Exists(launcher)){
+                var version=new Version(System.Diagnostics.FileVersionInfo.GetVersionInfo(launcher).FileVersion);
+                try{ProfileBackup.Prepare(root,version,false);}
+                catch(Exception ex){
+                    if(settings==null||settings.IsDisposed)throw;
+                    MessageBox.Show(settings,ex.Message,"升级备份",MessageBoxButtons.OK,MessageBoxIcon.Warning);return;
+                }
+            }
+            studio=new StudioForm(root,Path.Combine(folder,"assets","default.png"),OpenSettings);InstallIcon(studio);studio.FormClosed+=delegate{studio=null;TryExit();};}
         Front(studio);
         if(settings!=null)settings.Close();
     }
@@ -55,7 +65,7 @@ internal sealed class DesktopProgram:ApplicationContext
     static int Main(string[] args){
         try{
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-            string root=Environment.GetEnvironmentVariable("DESKPET_DATA_ROOT")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopStevePet");
+            string root=ProfileBackup.DataRoot;
             string arg=args.Length==0?"--studio":args[0];if(args.Length>1||(arg!="--studio"&&arg!="--settings"&&arg!="--close"))return 2;
             string key=SessionName(root);
             using(var settings=new EventWaitHandle(false,EventResetMode.AutoReset,key+".Settings"))

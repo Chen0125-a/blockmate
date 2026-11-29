@@ -30,13 +30,76 @@ internal static class BlockSkin
         foreach(var key in map.Keys)if(!known.Contains(key))throw new InvalidDataException(field+" 包含未知字段 "+key+"。");
     }
     static bool Symbol(char c){return c>='a'&&c<='z'||c>='A'&&c<='Z'||c>='0'&&c<='9';}
+    internal static bool IsSkinFile(string path){
+        string extension=Path.GetExtension(path);
+        return String.Equals(extension,".json",StringComparison.OrdinalIgnoreCase)
+            || String.Equals(extension,".blockskin",StringComparison.OrdinalIgnoreCase);
+    }
+    // Use editable face grids whenever they can represent every byte of the current texture.
+    // The native project representation also fits in a JSON attachment and preserves full RGBA.
+    internal static void ExportJson(SkinAtlas skin,string path){
+        if(String.IsNullOrWhiteSpace(skin.Name)||skin.Name.Length>60||skin.Name.Any(Char.IsControl))
+            throw new InvalidDataException("请先给皮肤起一个 1 至 60 字的名字。");
+        var palette=new Dictionary<string,string>();
+        var symbols=new char[skin.Size*skin.Size];
+        var colors=new Dictionary<int,char>();
+        const string keys="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        bool faceFormat=skin.Name==skin.Name.Trim();
+        for(int p=0;p<symbols.Length;p++){
+            int i=p*4;
+            int rgb=skin.Pixels[i]<<16|skin.Pixels[i+1]<<8|skin.Pixels[i+2];
+            int alpha=skin.Pixels[i+3];
+            if(alpha==0&&rgb==0&&!SkinView.IsBase(p,skin.Size)){symbols[p]='.';continue;}
+            if(alpha!=255||SkinView.FaceIndex(p,skin.Size)<0){faceFormat=false;break;}
+            char symbol;
+            if(!colors.TryGetValue(rgb,out symbol)){
+                if(colors.Count==keys.Length){faceFormat=false;break;}
+                symbol=keys[colors.Count];colors.Add(rgb,symbol);
+                palette.Add(symbol.ToString(),"#"+rgb.ToString("X6",CultureInfo.InvariantCulture));
+            }
+            symbols[p]=symbol;
+        }
+        Dictionary<string,object> record;
+        if(faceFormat){
+            var parts=new Dictionary<string,object>();
+            for(int p=0;p<Parts.Length;p++){
+                var body=new Dictionary<string,object>();
+                var outer=new Dictionary<string,object>();
+                body.Add("fill",symbols[SkinView.FacePixel(p,0,false,skin.Size)].ToString());
+                for(int f=0;f<Faces.Length;f++){
+                    body.Add(Faces[f],EncodeFace(symbols,skin.Size,p,f,false));
+                    string detail=EncodeFace(symbols,skin.Size,p,f,true);
+                    if(detail!=".")outer.Add(Faces[f],detail);
+                }
+                if(outer.Count>0)body.Add("outer",outer);
+                parts.Add(Parts[p],body);
+            }
+            record=SkinAtlas.Args("format","blockskin","version",1,"size",skin.Size,"name",skin.Name,"palette",palette,"parts",parts);
+            if(skin.BodyProfile!=null)record.Add("bodyProfile",skin.BodyProfile);
+        }else record=skin.Project();
+        var json=Json.Serialize(record);
+        var readback=Parse(json);
+        if(readback.Name!=skin.Name||readback.BodyProfile!=skin.BodyProfile||!readback.Pixels.SequenceEqual(skin.Pixels))
+            throw new InvalidDataException("导出时像素校验失败。请用「导出作品备份」保留画稿。");
+        SkinAtlas.WriteFile(path,LibraryStore.Utf8.GetBytes(json));
+    }
+    static string EncodeFace(char[] pixels,int size,int part,int face,bool outer){
+        int start=SkinView.FacePixel(part,face,outer,size);
+        var bounds=SkinView.FaceBounds(start,size);
+        string[] rows=new string[bounds.Height];bool solid=true;
+        for(int y=0;y<rows.Length;y++){
+            rows[y]=new string(pixels,start+y*size,bounds.Width);
+            if(solid)solid=rows[y].All(c=>c==pixels[start]);
+        }
+        return solid?pixels[start].ToString():String.Join("/",rows);
+    }
     internal static SkinAtlas OpenZip(string path){
         using(var file=File.OpenRead(path)){
-            if(file.Length>256*1024)throw new InvalidDataException("此 ZIP 超过 256 KiB。请先解压，再选择 .blockskin 文件。");
+            if(file.Length>256*1024)throw new InvalidDataException("此 ZIP 超过 256 KiB。请先解压，再选择里面的皮肤文件。");
             using(var zip=new ZipArchive(file,ZipArchiveMode.Read)){
                 var files=zip.Entries.Where(item=>item.Name.Length!=0).ToArray();
-                if(files.Length!=1||!files[0].Name.EndsWith(".blockskin",StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("直接导入的 ZIP 需仅含一份 .blockskin。请先解压，再选择需要的皮肤文件。");
+                if(files.Length!=1||!IsSkinFile(files[0].Name))
+                    throw new InvalidDataException("请先解压，选择其中一份 .json 或 .blockskin 皮肤文件。");
                 var entry=files[0];
                 if(entry.Length>MaxBytes)throw new InvalidDataException("ZIP 中的皮肤超过 192 KiB。");
                 using(var input=entry.Open())
@@ -52,33 +115,20 @@ internal static class BlockSkin
             }
         }
     }
-    internal static SkinAtlas ParseReply(string reply){
-        if(String.IsNullOrWhiteSpace(reply))throw new InvalidDataException("请粘贴 AI 返回的作品 JSON，或从「导入」打开 .blockskin 附件。");
-        if(reply.Length>MaxBytes)throw new InvalidDataException("回复太长，请只复制作品的 JSON 代码块。");
-        string text=reply.Trim();
-        if(text.StartsWith("{",StringComparison.Ordinal)&&text.EndsWith("}",StringComparison.Ordinal))return Parse(text);
-        string[] lines=text.Replace("\r\n","\n").Replace('\r','\n').Split('\n');
-        int open=-1,close=-1;
-        for(int i=0;i<lines.Length;i++){
-            string line=lines[i].Trim();
-            if(!line.StartsWith("```",StringComparison.Ordinal))continue;
-            if(open<0&&(line=="```"||line.Equals("```json",StringComparison.OrdinalIgnoreCase)))open=i;
-            else if(open>=0&&close<0&&line=="```")close=i;
-            else throw new InvalidDataException("请只复制最终作品的一个 JSON 代码块。");
-        }
-        if(open<0)throw new InvalidDataException("没有找到作品 JSON。请复制从 { 到 } 的完整作品，或让 AI 返回一个 JSON 代码块。");
-        if(close<=open+1)throw new InvalidDataException("作品代码块不完整。请让 AI 重新发一份完整 JSON。");
-        return Parse(String.Join("\n",lines,open+1,close-open-1));
-    }
     internal static SkinAtlas Parse(string json){
         if(json==null||json.Length>MaxBytes||LibraryStore.Utf8.GetByteCount(json)>MaxBytes)throw new InvalidDataException("AI 作品超过 192 KiB。");
         object value;
         try{value=Json.DeserializeObject(json);}
         catch(ArgumentException){throw new InvalidDataException("JSON 格式有误。请让 AI 检查引号、逗号与括号，并返回整份作品。");}
         catch(InvalidOperationException){throw new InvalidDataException("无法解析这份 JSON。请让 AI 按 BlockSkin v1 重新输出整份作品。");}
-        var root=Map(value,"作品");
+        var root=value as Dictionary<string,object>;
+        object format;
+        if(root!=null&&root.TryGetValue("format",out format)&&Object.Equals(format,"skinstudio"))
+            return SkinAtlas.FromProject(root);
+        if(root==null||!root.TryGetValue("format",out format)||!Object.Equals(format,"blockskin"))
+            throw new InvalidDataException("这份 JSON 缺少 BlockSkin 皮肤标记。请把创作手册里的提示词发给 AI，让它重新生成可下载的皮肤文件。");
         Only(root,new[]{"format","version","size","name","bodyProfile","palette","parts"},"作品");
-        if(Str(Get(root,"format"),"format")!="blockskin"||!Object.Equals(Get(root,"version"),1))throw new InvalidDataException("需要 blockskin 第 1 版作品。");
+        if(!Object.Equals(Get(root,"version"),1))throw new InvalidDataException("需要 BlockSkin 第 1 版作品。");
         object side=Get(root,"size");
         if(!Object.Equals(side,64)&&!Object.Equals(side,128))throw new InvalidDataException("size 应为 64 或 128。");
         int size=(int)side, scale=size/64;
