@@ -17,7 +17,7 @@ from verify_artifacts import check as check_artifacts
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-VERSION = '0.6.1'
+VERSION = '0.6.7'
 ARTIFACT = 'Blockmate-' + VERSION + '-alpha'
 RUNTIME = 'data_DesktopProbe_windows_x86_64'
 DEFAULT_HASH = '95762038bf829a4f3fc6c05485e616e771ea0e8432b819c319ed8c7edae43ee4'
@@ -112,7 +112,8 @@ def stage_payload(host, stage, scratch, default, product):
     if 'Jolt' not in terms or 'Permission is hereby granted' not in terms:
         raise ValueError('Engine notices missing expected components.')
     # Check content, even for binary PCK and assemblies, before either artifact is created.
-    forbidden = [str(ROOT), str(ROOT).replace(chr(92),"/")]
+    private_docs = Path.home()/'Documents'/'ChatGPT'
+    forbidden = [str(ROOT), ROOT.as_posix(), str(private_docs), private_docs.as_posix(), 'mojang-steve-template.png']
     patterns = [s.encode(enc) for s in forbidden for enc in ('utf-8','utf-16-le')]
     for f in stage.rglob('*'):
         if f.is_file():
@@ -205,7 +206,7 @@ def wrap_msi(msi, scratch, setup):
     pin=scratch/'InstallerPayload.cs'
     pin.write_text('internal static class InstallerPayload { public const string Sha256 = "'+digest(msi)+'"; }',encoding='ascii')
     compile_app([HERE/'Setup.cs',HERE/'SetupWindow.cs',HERE/'LegacyMigration.cs',HERE/'StartupPreference.cs',scratch/'ProductIds.cs',pin],
-                setup,scratch/'Blockmate.ico',[(msi,'Blockmate.msi'),(HERE/'installer-art/dialog.bmp','cover.bmp')],HERE/'setup.manifest')
+                setup,scratch/'Blockmate.ico',[(msi,'Blockmate.msi'),(HERE/'installer-art/showcase.png','showcase.png')],HERE/'setup.manifest')
 
 
 def build(host, default, wix, out_dir):

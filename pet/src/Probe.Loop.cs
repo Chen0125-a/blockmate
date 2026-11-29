@@ -14,6 +14,7 @@ public partial class Probe
     private LoopRecovery? _loopRise;
     private PartHit? _loopHit;
     private bool _loopHeld;
+    private int _loopEntrySide;
     private long _loopGesture;
     private Point _loopDown;
     private Rectangle _loopWork, _loopClient;
@@ -24,6 +25,7 @@ public partial class Probe
     private Vector3 _loopFeet;
     private Transform3D[]? _loopLocals;
     private readonly bool _loopEvidence = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("STEVE_LOOP_EVIDENCE"));
+    partial void HandoffEdgePose(Dictionary<string,Transform3D> initial, ref int entrySide);
     private bool LoopOwnsPose => _loopHit.HasValue || _loopRig != null || _loopRise != null;
     partial void IsProfileSwitchBusy(ref bool busy) => busy=LoopOwnsPose;
     private string LoopOwner => _loopHeld ? "held" : _loopHit.HasValue ? "pending" :
@@ -110,10 +112,11 @@ public partial class Probe
                     if (_loopRig == null)
                     {
                         var initial=view.LoopMeshes.ToDictionary(m=>m.GetParent().Name.ToString(),m=>m.GlobalTransform);
+                        HandoffEdgePose(initial,ref _loopEntrySide);
                         var box = new Rect2((_loopWork.Left-_loopOrigin)/Ppu,0,_loopWork.Width/Ppu,
                             (_loopFloor-_loopWork.Top)/Ppu);
                         _loopLegHandoff=Math.Max(_loopBend,_loopRightBend)>.25f ? new LoopLegHandoff(initial,_loopBend,_loopRightBend) : null;
-                        _loopRig=new LoopRig(this,initial,box,TraceLoop,Vector3.Right*_loopDownSpeed,view.TorsoProfile);
+                        _loopRig=new LoopRig(this,initial,box,TraceLoop,Vector3.Right*_loopDownSpeed,view.TorsoProfile,_loopEntrySide);
                     }
                     target=LoopPointer(p); _loopRig.Grab(hit.PartId,hit.MeshLocalPoint,target.Value); _loopHeld=true;
                     TraceLoop("loop-begin",new{part=hit.PartId,local=LoopVec(hit.MeshLocalPoint),position=LoopVec(target.Value),
@@ -140,7 +143,7 @@ public partial class Probe
                     _loopWork.Left+margin,_loopWork.Right-margin);
                 _loopFeet=new((MathF.Round(centerPixel)-_loopOrigin)/Ppu,0,0);
                 _loopRise=new LoopRecovery(settled,_loopFeet,0,0,
-                    (_loopWork.Left-_loopOrigin)/Ppu,(_loopWork.Right-_loopOrigin)/Ppu,LoopRig.Depth,view.TorsoProfile);
+                    (_loopWork.Left-_loopOrigin)/Ppu,(_loopWork.Right-_loopOrigin)/Ppu,LoopRig.Depth,view.TorsoProfile,_loopEntrySide);
                 _loopRig.Dispose(); _loopRig=null; _loopRiseTime=0;
                 TraceLoop("loop-recovery",new{target=LoopVec(_loopFeet),duration=_loopRise.Duration,
                     floor=0,finalYaw=0,strategy=_loopRise.Strategy,support=SteveGeometry.Parts[_loopRise.SupportArm].Name,settled=LoopPoseLog(settled)});
@@ -175,7 +178,7 @@ public partial class Probe
         {
             for(int i=0;i<_loopLocals.Length;i++) view.LoopMeshes[i].Transform=_loopLocals[i];
             view.SetLoopBend(0);_loopBend=_loopRightBend=0;
-            _loopRise=null; _loopLocals=null;
+            _loopRise=null; _loopLocals=null; _loopEntrySide=0;
             _motion.Reset(); _autonomyGaze.Reset(); _walkPaused=false; _walkSkipFrame=true; _walking=true;
             _autonomyPose=_autonomy.Enabled; view.LoopPan=Vector2.Zero;view.UpdateLoopCamera(h);
             ApplyWalkPose();
@@ -217,12 +220,17 @@ public partial class Probe
     private void DisposeLoop()
     {
         if(_view is SteveView v && Math.Max(_loopBend,_loopRightBend)>0) v.SetLoopBend(0); _loopBend=_loopRightBend=0;
-        _loopRig?.Dispose();_loopRig=null;_loopRise=null;_loopLocals=null;
+        _loopRig?.Dispose();_loopRig=null;_loopRise=null;_loopLocals=null;_loopEntrySide=0;
     }
 
     private void CancelLoopForEnvironment(string reason)
     {
-        if (_loopLocals==null || _view is not SteveView view) return;
+        if (_loopLocals==null)
+        {
+            EndLoopGesture(reason);
+            return;
+        }
+        if (_view is not SteveView view) return;
         // The old collision field no longer describes the desktop, or the pet
         // is being hidden. End this session instead of launching into stale walls.
         var local=_loopLocals; EndLoopGesture(reason); DisposeLoop();

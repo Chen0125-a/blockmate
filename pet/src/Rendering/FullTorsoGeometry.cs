@@ -9,7 +9,7 @@ namespace DesktopPet.Rendering;
 // define the coloured surface, the ray hit and the desktop input outline.
 internal sealed class FullTorsoGeometry
 {
-    public const string MeshName = "BlockmateTorsoFull2";
+    private const string MeshName = "BlockmateTorsoSoft125";
     const float Unit = SteveGeometry.Unit;
     readonly record struct Triangle(int A,int B,int C,Vector2 UvA,Vector2 UvB,Vector2 UvC,Vector3 Normal);
     readonly record struct Edge(int A,int B,int Face,int Neighbor);
@@ -20,17 +20,13 @@ internal sealed class FullTorsoGeometry
     // subdivisions lie between the front and rear at the same height.
     public readonly Vector3[] SupportPoints;
 
-    public static readonly FullTorsoGeometry Full=new(ClothingProfile.Full), Soft=new(ClothingProfile.Soft);
-    public static FullTorsoGeometry? FromProfile(string? profile)=>profile switch {
-        ClothingProfile.Full=>Full, ClothingProfile.Soft=>Soft, _=>null
-    };
-    public static FullTorsoGeometry? FromMesh(Mesh mesh)=>mesh.ResourceName switch {
-        MeshName=>Full, "BlockmateTorsoSoft15"=>Soft, _=>null
-    };
-    readonly string name;
-    FullTorsoGeometry(string profile)
+    private static readonly FullTorsoGeometry female=new();
+    public static FullTorsoGeometry? FromProfile(string? profile)=>
+        profile!=null && ClothingProfile.IsFemale(profile) ? female : null;
+    public static FullTorsoGeometry? FromMesh(Mesh mesh)=>mesh.ResourceName==MeshName ? female : null;
+
+    FullTorsoGeometry()
     {
-        name=profile==ClothingProfile.Soft?"BlockmateTorsoSoft15":MeshName;
         var verts=new List<Vector3>();
         var index=new Dictionary<Vector3I,int>();
         var faces=new List<Triangle>();
@@ -39,7 +35,7 @@ internal sealed class FullTorsoGeometry
         {
             if(index.TryGetValue(p,out int i))return i;
             i=verts.Count;index.Add(p,i);
-            verts.Add(new Vector3(p.X,p.Y,p.Z+(float)ClothingProfile.Depth(profile,p.X+4,6-p.Y,p.Z))*Unit);
+            verts.Add(new Vector3(p.X,p.Y,p.Z+(float)ClothingProfile.Depth(p.X+4,6-p.Y,p.Z))*Unit);
             return i;
         }
         void AddEdge(int a,int b,int t)
@@ -87,7 +83,7 @@ internal sealed class FullTorsoGeometry
         arrays[(int)Mesh.ArrayType.Vertex]=vertices.ToArray();
         arrays[(int)Mesh.ArrayType.Normal]=normals.ToArray();
         arrays[(int)Mesh.ArrayType.TexUV]=uvs.ToArray();
-        var mesh=new ArrayMesh {ResourceName=name};
+        var mesh=new ArrayMesh {ResourceName=MeshName};
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);
         return mesh;
     }

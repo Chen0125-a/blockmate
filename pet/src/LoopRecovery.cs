@@ -14,6 +14,7 @@ internal sealed class LoopRecovery
     readonly Vector3 foot;
     readonly float floor, left, right, heading, finalHeading, depth;
     readonly bool upright, rollFirst;
+    readonly float leftOverhang, rightOverhang;
     readonly FullTorsoGeometry? torso;
     readonly int supportArm;
     public double Duration { get; }
@@ -32,13 +33,20 @@ internal sealed class LoopRecovery
         return Plant*(i-1+fraction)/(reachTimes.Length-1);
     }
 
-    public LoopRecovery(Transform3D[] settled, Vector3 standingFootOrigin, float finalYaw, float floorY, float leftX, float rightX,float depthLimit=1.15f,string? bodyProfile=null)
+    public LoopRecovery(Transform3D[] settled, Vector3 standingFootOrigin, float finalYaw, float floorY, float leftX, float rightX,float depthLimit=1.15f,string? bodyProfile=null,int entrySide=0)
     {
         if(settled.Length!=6 || settled.Any(p=>!p.IsFinite()) || !standingFootOrigin.IsFinite() ||
             !float.IsFinite(finalYaw) || !float.IsFinite(floorY) || !(rightX-leftX>=1))
             throw new ArgumentException("Invalid settled recovery pose.");
         initial=(Transform3D[])settled.Clone();torso=FullTorsoGeometry.FromProfile(bodyProfile);
         foot=standingFootOrigin; depth=depthLimit; floor=floorY; left=leftX; right=rightX; finalHeading=finalYaw;
+        if(entrySide!=0){
+            // A very short edge pull can settle before the trailing limbs enter.
+            // Bring that remaining overhang inside during the natural rise.
+            var start=Extents(initial,0);
+            if(entrySide<0)leftOverhang=Math.Max(0,left-start.left);
+            else rightOverhang=Math.Max(0,start.right-right);
+        }
         var body=settled[1];
         float hipHeight=(body.Origin-body.Basis.Y*(TorsoLength/2)).Y-floor;
         bool footNearFloor=settled.Skip(4).Any(leg=>{
@@ -232,7 +240,9 @@ internal sealed class LoopRecovery
         // From planting onward the explicit palm/sole equations already ground
         // the pose. Only the work-area walls may translate it laterally.
         var bounds=Extents(pose,bend);
-        var correction=new Vector3(Math.Max(0,left-bounds.left)-Math.Max(0,bounds.right-right),
+        float remainder=1-Between(t,0,reachEnd);
+        var correction=new Vector3(Math.Max(0,left-leftOverhang*remainder-bounds.left)
+            -Math.Max(0,bounds.right-right-rightOverhang*remainder),
             t<=reachEnd ? floor-bounds.bottom : 0,
             Math.Max(0,-depth-bounds.back)-Math.Max(0,bounds.front-depth))*Between(t,0,.035f);
         for(int i=0;i<pose.Length;i++)pose[i].Origin+=correction;

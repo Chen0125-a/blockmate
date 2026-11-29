@@ -6,19 +6,22 @@ using System.Windows.Forms;
 
 internal static class Ink
 {
-    internal static readonly Color Paper=Color.FromArgb(242,240,235),Panel=Color.FromArgb(253,252,249),Text=Color.FromArgb(43,40,37),
-        Muted=Color.FromArgb(96,91,84),Line=Color.FromArgb(214,209,200),Pine=Color.FromArgb(151,67,41),
-        Mint=Color.FromArgb(247,225,207),Night=Color.FromArgb(54,50,46),Stage=Color.FromArgb(232,229,222);
+    internal static readonly Color Paper=Color.FromArgb(247,248,250),Panel=Color.White,Text=Color.FromArgb(28,30,33),
+        Muted=Color.FromArgb(95,101,108),Line=Color.FromArgb(221,224,228),Night=Color.FromArgb(42,45,50),
+        Stage=Color.FromArgb(242,244,246),Selected=Color.FromArgb(229,233,237),Hover=Color.FromArgb(238,241,244);
+    internal static ToolStripRenderer MenuRenderer(){
+        return SystemInformation.HighContrast?(ToolStripRenderer)new ToolStripSystemRenderer():new StudioMenuRenderer();
+    }
     internal static Font Font(float size,bool bold){return new Font("Microsoft YaHei UI",size,bold?FontStyle.Bold:FontStyle.Regular);}
     internal static Label Label(string text,float size,bool bold,Color color){
         return new Label{Text=text,Font=Font(size,bold),ForeColor=color,AutoSize=false,TextAlign=ContentAlignment.MiddleLeft,
             BackColor=Color.Transparent,AutoEllipsis=true,Margin=Padding.Empty};
     }
     internal static Button Button(string text,Action action,bool primary){
-        var b=new Button{Text=text,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Height=32,FlatStyle=FlatStyle.Flat,
-            Font=Font(9,true),Padding=new Padding(9,3,9,3),Margin=new Padding(3),UseVisualStyleBackColor=false,
-            Cursor=Cursors.Hand,ForeColor=primary?Color.White:Text,BackColor=primary?Pine:Panel};
-        b.FlatAppearance.BorderColor=primary?Pine:Line;b.Click+=delegate{action();};return b;
+        var b=new StudioButton{Text=text,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Height=32,FlatStyle=FlatStyle.Flat,
+            Font=Font(9,primary),Padding=new Padding(9,3,9,3),Margin=new Padding(3),UseVisualStyleBackColor=false,
+            Cursor=Cursors.Hand,ForeColor=primary?Color.White:Text,BackColor=primary?Night:Panel};
+        b.FlatAppearance.BorderColor=primary?Night:Line;b.Click+=delegate{action();};return b;
     }
     internal static void TextAt(Graphics g,string text,Font font,Color color,Rectangle rect,ContentAlignment align){
         TextFormatFlags f=TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine;
@@ -64,7 +67,7 @@ internal sealed class PreviewSurface:Control
         if(pose.IsNeutral){
             float unit=(float)(zoom*Math.Min(rw/24.0,rh/36.0));
             float footY=h/2f+(float)(16*Math.Cos(pitch))*unit;
-            using(var shadow=new SolidBrush(Color.FromArgb(28,79,67,54)))g.FillEllipse(shadow,w/2f-6.5f*unit,footY-.5f*unit,13*unit,1.3f*unit);
+            using(var shadow=new SolidBrush(Color.FromArgb(24,40,45,51)))g.FillEllipse(shadow,w/2f-6.5f*unit,footY-.5f*unit,13*unit,1.3f*unit);
         }
         if(render==null){double ratio=Math.Min(1,(Picked==null?360.0:480.0)/Math.Max(rw,rh));int ww=Math.Max(1,(int)(rw*ratio)),hh=Math.Max(1,(int)(rh*ratio));hits=Picked==null?null:new short[ww*hh];render=SkinAtlas.BitmapFrom(SkinView.RenderProfile(texture,ww,hh,yaw,pitch,zoom,hits,pose,BodyProfile),ww,hh);}
         g.InterpolationMode=InterpolationMode.NearestNeighbor;g.PixelOffsetMode=PixelOffsetMode.Half;
@@ -128,7 +131,7 @@ internal sealed class AtlasSurface:Control
     internal AtlasSurface(){
         Crop=SkinView.FaceBounds(SkinView.FacePixel(0,0,false));
         DoubleBuffered=true;TabStop=true;BackColor=Ink.Stage;Name="FaceCanvas";AccessibleName="头部正面基础层画布";
-        tile=new Bitmap(16,16);using(var g=Graphics.FromImage(tile))using(var b=new SolidBrush(Color.FromArgb(210,207,202))){g.Clear(Color.FromArgb(242,240,236));g.FillRectangle(b,0,0,8,8);g.FillRectangle(b,8,8,8,8);}
+        tile=new Bitmap(16,16);using(var g=Graphics.FromImage(tile))using(var b=new SolidBrush(Ink.Line)){g.Clear(Ink.Panel);g.FillRectangle(b,0,0,8,8);g.FillRectangle(b,8,8,8,8);}
     }
     internal void SetFace(int part,int side,bool outer){SetFace(part,side,outer?PaintLayer.Outer:PaintLayer.Base);}
     internal void SetFace(int part,int side,PaintLayer target){
@@ -158,7 +161,7 @@ internal sealed class AtlasSurface:Control
         var g=e.Graphics;g.Clear(Ink.Stage);if(atlas==null)return;var o=Origin;int w=Crop.Width*Cell,h=Crop.Height*Cell;
         using(var check=new TextureBrush(tile))g.FillRectangle(check,o.X,o.Y,w,h);
         g.InterpolationMode=InterpolationMode.NearestNeighbor;g.PixelOffsetMode=PixelOffsetMode.Half;g.DrawImage(atlas,new Rectangle(o.X,o.Y,w,h),Crop,GraphicsUnit.Pixel);
-        if(Grid && Cell>=4)using(var fine=new Pen(Color.FromArgb(35,30,50,45)))using(var strong=new Pen(Color.FromArgb(85,45,66,60))){
+        if(Grid && Cell>=4)using(var fine=new Pen(Color.FromArgb(35,Ink.Text)))using(var strong=new Pen(Color.FromArgb(85,Ink.Text))){
             for(int i=0;i<=Crop.Width;i++)g.DrawLine(i%8==0?strong:fine,o.X+i*Cell,o.Y,o.X+i*Cell,o.Y+h);
             for(int i=0;i<=Crop.Height;i++)g.DrawLine(i%8==0?strong:fine,o.X,o.Y+i*Cell,o.X+w,o.Y+i*Cell);
         }

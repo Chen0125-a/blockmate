@@ -213,8 +213,8 @@ internal static class SkinView
         Func<V,V> project=delegate(V p){double z=p.X*sy+p.Z*cy;return new V(s*(p.X*cy-p.Z*sy),s*(-p.Y*cp+z*sp),p.Y*sp+z*cp);};
         for(int index=0;index<faces.Count;index++){
             var f=faces[index];V normal=f.Normal,origin=f.Origin,rightAxis=f.Right,downAxis=f.Down;
-            if((bodyProfile==Blockmate.Shared.ClothingProfile.Full||bodyProfile==Blockmate.Shared.ClothingProfile.Soft)&&(index==6||index==8||index==9)){
-                RenderTorsoFace(f,project,width,height,tex,size,depth,output,hits,bodyProfile);
+            if(Blockmate.Shared.ClothingProfile.IsFemale(bodyProfile)&&(index==6||index==8||index==9)){
+                RenderTorsoFace(f,project,width,height,tex,size,depth,output,hits);
                 continue;
             }
             if(frames!=null){
@@ -244,11 +244,11 @@ internal static class SkinView
     }
     // The back, top and base stay flat. On the three affected faces use the
     // same UV-diagonal triangles as the pet; colour and picking share depth/UVs.
-    static void RenderTorsoFace(Face face,Func<V,V> project,int width,int height,byte[] tex,int size,double[] depth,byte[] output,short[] hits,string profile){
+    static void RenderTorsoFace(Face face,Func<V,V> project,int width,int height,byte[] tex,int size,double[] depth,byte[] output,short[] hits){
         var projected=new V[face.W+1,face.H+1];
         for(int v=0;v<=face.H;v++)for(int u=0;u<=face.W;u++){
             V p=face.Origin+face.Right*u+face.Down*v;
-            p.Z+=Blockmate.Shared.ClothingProfile.Depth(profile,(int)(p.X+4),(int)(24-p.Y),p.Z);
+            p.Z+=Blockmate.Shared.ClothingProfile.Depth((int)(p.X+4),(int)(24-p.Y),p.Z);
             projected[u,v]=project(p+new V(0,-16,0))+new V(width/2.0,height/2.0,0);
         }
         for(int v=0;v<face.H;v++)for(int u=0;u<face.W;u++){

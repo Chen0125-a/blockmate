@@ -56,9 +56,11 @@ public partial class Probe
                         {
                             if(selection.TryGetProperty("bodyProfile",out var profile)){
                                 string? key=profile.GetString();
-                                if(key is not ("classic" or Blockmate.Shared.ClothingProfile.Full or Blockmate.Shared.ClothingProfile.Soft))
-                                    throw new InvalidDataException("Unknown wearable body profile.");
-                                nextProfile=key=="classic"?null:key;
+                                if(key!="classic"){
+                                    if(key==null || !Blockmate.Shared.ClothingProfile.IsFemale(key))
+                                        throw new InvalidDataException("Unknown wearable body profile.");
+                                    nextProfile=Blockmate.Shared.ClothingProfile.Female;
+                                }
                             }
                             wanted = Convert.FromBase64String(encoded ?? "");
                             if (wanted.Length is < 57 or > 96 * 1024 || Fingerprint(wanted) != selectedHash)

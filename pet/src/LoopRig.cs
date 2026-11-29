@@ -14,6 +14,8 @@ internal sealed class LoopRig : IDisposable
     readonly List<(RigidBody3D A,RigidBody3D B,Vector3 a,Vector3 b)> links = new();
     readonly Action<string,object>? trace;
     readonly Rect2 bounds;
+    StaticBody3D? entryWall;
+    int entrySide;
     readonly FullTorsoGeometry? torsoSurface;
     readonly HashSet<ulong> floorContacts = new();
     readonly bool diagnostics = System.Environment.GetEnvironmentVariable("STEVE_LOOP_TRACE") == "1";
@@ -36,20 +38,35 @@ internal sealed class LoopRig : IDisposable
         if(pair.Key=="Torso" && torsoSurface!=null)return torsoSurface.Bottom(p.GlobalTransform);
         var b=p.GlobalBasis;return p.GlobalPosition.Y-(Mathf.Abs(b.X.Y)*size.X+Mathf.Abs(b.Y.Y)*size.Y+Mathf.Abs(b.Z.Y)*size.Z);
     });
-    public LoopRig(Node parent,IReadOnlyDictionary<string,Transform3D> initial,Rect2 bounds,Action<string,object>? trace=null,Vector3 initialVelocity=default,string? bodyProfile=null)
+    public LoopRig(Node parent,IReadOnlyDictionary<string,Transform3D> initial,Rect2 bounds,Action<string,object>? trace=null,Vector3 initialVelocity=default,string? bodyProfile=null,int edgeSide=0)
     {
         this.bounds=bounds;this.trace=trace;torsoSurface=FullTorsoGeometry.FromProfile(bodyProfile);
         if(bounds.Size.X<1.6f||bounds.Size.Y<2.02f)throw new ArgumentException("Work area too small for physical Steve.");
         parent.AddChild(world); world.TopLevel=true; world.GlobalTransform=Transform3D.Identity;
         try {
             var surface=new PhysicsMaterial{Friction=.65f,Bounce=.10f};
-            var cx=bounds.GetCenter().X; var cy=bounds.GetCenter().Y;
-            AddWall("Floor",new(cx,bounds.Position.Y-.5f,0),new(bounds.Size.X+2,1,2*Depth+2),surface);
-            AddWall("Ceiling",new(cx,bounds.End.Y+.5f,0),new(bounds.Size.X+2,1,2*Depth+2),surface);
-            AddWall("LeftWall",new(bounds.Position.X-.5f,cy,0),new(1,bounds.Size.Y+2,2*Depth+2),surface);
-            AddWall("RightWall",new(bounds.End.X+.5f,cy,0),new(1,bounds.Size.Y+2,2*Depth+2),surface);
-            AddWall("BackWall",new(cx,cy,-Depth-.5f),new(bounds.Size.X+2,bounds.Size.Y+2,1),surface);
-            AddWall("FrontWall",new(cx,cy,Depth+.5f),new(bounds.Size.X+2,bounds.Size.Y+2,1),surface);
+            float left=bounds.Position.X,right=bounds.End.X;
+            entrySide=edgeSide;
+            if (entrySide!=0)
+            {
+                // Some of the peeking pose is behind the screen edge. Starting a
+                // wall through those limbs would eject them on the first solve.
+                var support=float.NegativeInfinity;
+                foreach(var spec in SteveGeometry.Parts)
+                    support=Math.Max(support,OuterSupport(spec,initial[spec.Name],entrySide));
+                if(entrySide<0)left=Math.Min(left,-support-.025f);
+                else right=Math.Max(right,support+.025f);
+            }
+            var cx=(left+right)*.5f; var cy=bounds.GetCenter().Y;
+            var span=right-left+2;
+            AddWall("Floor",new(cx,bounds.Position.Y-.5f,0),new(span,1,2*Depth+2),surface);
+            AddWall("Ceiling",new(cx,bounds.End.Y+.5f,0),new(span,1,2*Depth+2),surface);
+            var leftWall=AddWall("LeftWall",new(left-.5f,cy,0),new(1,bounds.Size.Y+2,2*Depth+2),surface);
+            var rightWall=AddWall("RightWall",new(right+.5f,cy,0),new(1,bounds.Size.Y+2,2*Depth+2),surface);
+            if(left<bounds.Position.X)entryWall=leftWall;
+            else if(right>bounds.End.X)entryWall=rightWall;
+            AddWall("BackWall",new(cx,cy,-Depth-.5f),new(span,bounds.Size.Y+2,1),surface);
+            AddWall("FrontWall",new(cx,cy,Depth+.5f),new(span,bounds.Size.Y+2,1),surface);
             foreach(var spec in SteveGeometry.Parts){
                 var body=new RigidBody3D{
                     Name=spec.Name,Transform=initial[spec.Name],Mass=spec.Name switch{"Torso"=>.4f,"Head"=>.2f,_=>.1f},
@@ -105,10 +122,36 @@ internal sealed class LoopRig : IDisposable
         param(Generic6DofJoint3D.Param.AngularMotorForceLimit,0.025f);
         flag(Generic6DofJoint3D.Flag.EnableAngularLimit,true);param(Generic6DofJoint3D.Param.AngularLowerLimit,Mathf.DegToRad(low??-degrees));param(Generic6DofJoint3D.Param.AngularUpperLimit,Mathf.DegToRad(degrees));
     }
-    void AddWall(string name,Vector3 position,Vector3 size,PhysicsMaterial material)
+    StaticBody3D AddWall(string name,Vector3 position,Vector3 size,PhysicsMaterial material)
     {
         var wall=new StaticBody3D{Name=name,Position=position,PhysicsMaterialOverride=material,CollisionLayer=64,CollisionMask=32};
-        Shape(wall,size);world.AddChild(wall);
+        Shape(wall,size);world.AddChild(wall);return wall;
+    }
+    float OuterSupport(StevePartGeometry part,Transform3D transform,int side)
+    {
+        if(part.Name=="Torso" && torsoSurface!=null)
+        {
+            float farthest=float.NegativeInfinity;
+            foreach(var p in torsoSurface.SupportPoints)
+                farthest=Math.Max(farthest,side*(transform*p).X);
+            return farthest;
+        }
+        var basis=transform.Basis;
+        var extent=new Vector3(Math.Abs(basis.X.X),Math.Abs(basis.Y.X),Math.Abs(basis.Z.X)).Dot(part.Size)*.5f;
+        return side*transform.Origin.X+extent;
+    }
+    void RestoreEntryWall()
+    {
+        if(entryWall==null)return;
+        var support=float.NegativeInfinity;
+        foreach(var spec in SteveGeometry.Parts)
+            support=Math.Max(support,OuterSupport(spec,parts[spec.Name].GlobalTransform,entrySide));
+        var limit=entrySide<0 ? -bounds.Position.X : bounds.End.X;
+        var next=Math.Max(limit,support+.025f);
+        // Close only behind the last cleared surface, without pushing it.
+        if(next+.5f<entrySide*entryWall.Position.X)
+            entryWall.Position=new(entrySide*(next+.5f),entryWall.Position.Y,0);
+        if(next<=limit)entryWall=null;
     }
     static void Shape(CollisionObject3D body,Vector3 size)=>body.AddChild(new CollisionShape3D{ Shape=new BoxShape3D{Size=size,Margin=ThinMargin} });
     public Dictionary<string,Transform3D> ReadPose()=>parts.ToDictionary(x=>x.Key,x=>x.Value.GlobalTransform);
@@ -152,10 +195,30 @@ internal sealed class LoopRig : IDisposable
         flag(Generic6DofJoint3D.Flag.EnableMotor,true);
         param(Generic6DofJoint3D.Param.AngularMotorForceLimit,0.015f);
     }
+    float LimitTorsoAtWall(float aimX)
+    {
+        if (held!=parts["Torso"])return aimX;
+        var hit=(held.GlobalTransform*localHit).X;
+        int side=Math.Sign(aimX-hit);
+        if(side==0 || entryWall!=null && side==entrySide)return aimX;
+        float wall=side>0?bounds.End.X:-bounds.Position.X;
+        // Two arm lengths cover the shoulder and hand relative to a chest hit.
+        if(wall-side*aimX>2*SteveGeometry.Parts[2].Size.Y)return aimX;
+        // A hand between the chest and the wall must have room to fold.
+        // Bound only the inward-to-wall drive; tangential motion remains free.
+        float support=float.NegativeInfinity;
+        for(int i=1;i<=3;i++){
+            var part=SteveGeometry.Parts[i];
+            support=Math.Max(support,OuterSupport(part,parts[part.Name].GlobalTransform,side));
+        }
+        float room=Math.Max(0,wall-support)+ThinMargin;
+        return hit+side*Math.Min(Math.Abs(aimX-hit),room);
+    }
     public void Tick(double dt,Vector3? pointerTarget)
     {
         if(disposed||dt<=0||dt>.1)return;
         var t=(float)dt;
+        RestoreEntryWall();
         if(held!=null&&handle!=null){
             if(pointerTarget is Vector3 point && point.IsFinite())requested=point;
             var goal=new Vector3(Math.Clamp(requested.X,bounds.Position.X,bounds.End.X),
@@ -188,6 +251,7 @@ internal sealed class LoopRig : IDisposable
                 phase=(edge+(1+edge/fade)*past)*MathF.Exp(-past/fade);
             }
             var aim = goal + pointerVelocity * phase;
+            aim.X=LimitTorsoAtWall(aim.X);
             target=target.MoveToward(aim,TargetSpeed*t);
             target=new(Math.Clamp(target.X,bounds.Position.X,bounds.End.X),
                 Math.Clamp(target.Y,bounds.Position.Y,bounds.End.Y),Math.Clamp(target.Z,-Depth,Depth));

@@ -30,6 +30,24 @@ public partial class Probe
         TraceLoop("edge-peek-enter",new{side=_peekSide});
     }
 
+    // A held surface enters the regular rig in place. During peek, world zero
+    // was the window bottom; the solver's floor is the actual work area bottom.
+    partial void HandoffEdgePose(Dictionary<string,Transform3D> initial, ref int entrySide)
+    {
+        if (_peekLocals==null) return;
+        entrySide=_peekSide;
+        var lift=Vector3.Up*((_loopWork.Bottom-_loopClient.Bottom)/Ppu);
+        foreach (var part in SteveGeometry.Parts)
+            initial[part.Name]=initial[part.Name].Translated(lift);
+        _loopFloor=_loopWork.Bottom-ProbeConfig.GroundInsetPixels;
+        _loopDownSpeed=0;
+        _loopLocals=_peekLocals;
+        _peekLocals=null;
+        _peekStart=[];
+        _peekReturn=false;
+        TraceLoop("edge-peek-grab",new{side=entrySide,floorScreen=_loopFloor});
+    }
+
     private void EndPeek(SteveView view)
     {
         if (_peekLocals==null) return;

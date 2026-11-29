@@ -11,39 +11,52 @@ internal sealed class FittingRoom:UserControl
     readonly Label summary=Ink.Label("",8,false,Ink.Muted);
     readonly CheckBox highlight=new CheckBox{Text="范围",AutoSize=true},near=new CheckBox{Text="相近色",AutoSize=true};
     readonly Button apply,compare;
+    readonly RadioButton maleOption,femaleOption;
     bool comparing,applying;
     byte[] pickedColors;
     readonly Action<int> edit;
     readonly Func<Color> brush;
     readonly Action changed;
+    readonly Action<bool> setPosing;
     static readonly int[][] originalPigments={new[]{0x278e95,0x227b84,0x329ba1,0x247f87,0x237f86,0x31979b,0x2d9499},new[]{0x48588d,0x3d4c7b,0x526399,0x435381}};
     static readonly int[][] classicPigments={new[]{0x00afaf,0x005b5b,0x006060,0x006868,0x007f7f,0x009999,0x009e9e,0x00a8a8,0x00cccc},new[]{0x463aa5,0x26215b,0x302872,0x3a3189,0x5649cc}};
     int[][] pigments;
     SkinAtlas doc;int point=-1,group=-1;bool familiar,syncing;List<int> mask=new List<int>();
     // 0 = torso and arms, 1 = legs, 2 = head. Each layer is always selected separately.
-    internal FittingRoom(Func<Color> get,Action<int> selectFace,Action update){
+    internal FittingRoom(Func<Color> get,Action<int> selectFace,Action update,Action<string> changeProfile){
         brush=get;edit=selectFace;changed=update;BackColor=Ink.Panel;Dock=DockStyle.Fill;Name="PreviewColumn";
-        var body=StudioForm.Table(1,7);body.Dock=DockStyle.Fill;body.Padding=new Padding(8,8,8,6);Controls.Add(body);
-        foreach(int h in new[]{34,29,0,27,30,28,31})body.RowStyles.Add(h==0?new RowStyle(SizeType.Percent,100):new RowStyle(SizeType.Absolute,h));
-        var heading=StudioForm.Table(2,1);heading.Dock=DockStyle.Fill;heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));body.Controls.Add(heading,0,0);
-        var title=Ink.Label("角色预览",12,true,Ink.Text);title.Dock=DockStyle.Fill;heading.Controls.Add(title,0,0);
-        compare=SmallButton("原稿对比",delegate{Compare(!comparing);});compare.Anchor=AnchorStyles.Right;heading.Controls.Add(compare,1,0);
-        Stage.Dock=DockStyle.Fill;Stage.Margin=Padding.Empty;Stage.Picked=Pick;Stage.SetPosing(false);Stage.Name="ModelPreview";Stage.AccessibleName="三维角色预览，点击选择要画的面，拖动旋转";body.Controls.Add(Stage,0,2);
+        var body=StudioForm.Table(1,7);body.Dock=DockStyle.Fill;body.Padding=new Padding(12,9,12,6);Controls.Add(body);
+        int[] regularRows={40,33,0,29,34,22,32};
+        foreach(int h in regularRows)body.RowStyles.Add(h==0?new RowStyle(SizeType.Percent,100):new RowStyle(SizeType.Absolute,h));
+        var heading=StudioForm.Table(3,1);heading.Dock=DockStyle.Fill;
+        heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));body.Controls.Add(heading,0,0);
+        var title=Ink.Label("角色预览",13,true,Ink.Text);title.AutoSize=true;title.Anchor=AnchorStyles.Left;heading.Controls.Add(title,0,0);
+        var optionsBar=new FlowLayoutPanel{AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Anchor=AnchorStyles.Left,
+            WrapContents=false,Margin=new Padding(6,0,0,0),AccessibleRole=AccessibleRole.Grouping,AccessibleName="角色性别"};
+        maleOption=ProfileOption("男性","MaleProfile",null,changeProfile);
+        femaleOption=ProfileOption("女性","FemaleProfile",Blockmate.Shared.ClothingProfile.Female,changeProfile);
+        optionsBar.Controls.Add(maleOption);optionsBar.Controls.Add(femaleOption);heading.Controls.Add(optionsBar,1,0);
+        compare=SmallButton("原稿对比",delegate{Compare(!comparing);});compare.Anchor=AnchorStyles.Right;compare.FlatAppearance.BorderSize=0;heading.Controls.Add(compare,2,0);
+        Stage.Dock=DockStyle.Fill;Stage.Margin=new Padding(0,5,0,0);Stage.Picked=Pick;Stage.SetPosing(false);Stage.Name="ModelPreview";Stage.AccessibleName="三维角色预览，点击选择要画的面，拖动旋转";body.Controls.Add(Stage,0,2);
         const string orbitHint="点击选面  ·  拖动旋转  ·  滚轮缩放";
         var hint=Ink.Label(orbitHint,8,false,Ink.Muted);hint.Dock=DockStyle.Fill;body.Controls.Add(hint,0,3);
-        var poses=StudioForm.Table(3,1);poses.Dock=DockStyle.Fill;
+        var poses=StudioForm.Table(3,1);poses.Dock=DockStyle.Fill;poses.BackColor=Ink.Paper;poses.Padding=new Padding(2);
         foreach(int width in new[]{35,40,25})poses.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,width));
         body.Controls.Add(poses,0,1);
         Button poseButton=null;
-        Action<bool> mode=delegate(bool on){
+        setPosing=delegate(bool on){
             Stage.SetPosing(on);poseButton.Text=on?"完成摆姿":"摆姿势";
-            poseButton.BackColor=on?Ink.Night:Ink.Panel;poseButton.ForeColor=on?Ink.Panel:Ink.Text;
+            poseButton.BackColor=on?Ink.Stage:Ink.Paper;poseButton.ForeColor=on?Ink.Text:Ink.Muted;
             hint.Text=on?"拖手臂或腿展开，上拖抬头，拖空白转身":orbitHint;
         };
-        poseButton=SmallButton("摆姿势",delegate{mode(!Stage.Posing);});poseButton.Name="TogglePose";poseButton.Dock=DockStyle.Fill;poses.Controls.Add(poseButton,0,0);
-        var open=SmallButton("展开接缝",delegate{mode(false);Stage.SpreadSeams();hint.Text="点击接缝选面，或在左侧选部位和朝向";});
+        poseButton=SmallButton("摆姿势",delegate{setPosing(!Stage.Posing);});poseButton.Name="TogglePose";poseButton.Dock=DockStyle.Fill;poses.Controls.Add(poseButton,0,0);
+        var open=SmallButton("展开接缝",delegate{setPosing(false);Stage.SpreadSeams();hint.Text="点击接缝选面，或在左侧选部位和朝向";});
         open.Dock=DockStyle.Fill;poses.Controls.Add(open,1,0);
-        var reset=SmallButton("复位",delegate{mode(false);Stage.RestPose();});reset.Dock=DockStyle.Fill;poses.Controls.Add(reset,2,0);
+        var reset=SmallButton("复位",ResetPose);reset.Dock=DockStyle.Fill;poses.Controls.Add(reset,2,0);
+        foreach(var button in new[]{poseButton,open,reset}){
+            button.BackColor=Ink.Paper;button.ForeColor=Ink.Muted;button.FlatAppearance.BorderSize=0;
+            button.Margin=Padding.Empty;
+        }
         var groups=StudioForm.Table(3,1);groups.Dock=DockStyle.Fill;groups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));groups.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));groups.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var recolor=Ink.Label("衣物换色",10,true,Ink.Text);recolor.Dock=DockStyle.Fill;groups.Controls.Add(recolor,0,0);
         groups.Controls.Add(SmallButton("上衣",delegate{SelectGroup(0);}),1,0);groups.Controls.Add(SmallButton("裤子",delegate{SelectGroup(1);}),2,0);body.Controls.Add(groups,0,4);
@@ -52,10 +65,43 @@ internal sealed class FittingRoom:UserControl
         highlight.Anchor=near.Anchor=AnchorStyles.Left;near.Margin=highlight.Margin=Padding.Empty;
         highlight.CheckedChanged+=delegate{if(!syncing)DrawSkin();};near.CheckedChanged+=delegate{if(!syncing)SelectPixels();};
         options.Controls.Add(highlight,0,0);options.Controls.Add(near,1,0);apply=SmallButton("应用换色",Apply);options.Controls.Add(apply,2,0);body.Controls.Add(options,0,6);
-        apply.BackColor=Ink.Night;apply.ForeColor=Ink.Panel;
+        bool? compact=null;
+        Action fitHeight=delegate{
+            if(!body.IsHandleCreated)return;
+            float scale;using(var graphics=body.CreateGraphics())scale=graphics.DpiY/96f;
+            bool shortPanel=body.Height<320*scale;
+            if(compact==shortPanel)return;
+            compact=shortPanel;
+            int[] rows=shortPanel?new[]{32,27,0,0,27,19,27}:regularRows;
+            body.SuspendLayout();
+            for(int i=0;i<rows.Length;i++)if(i!=2)body.RowStyles[i].Height=rows[i]*scale;
+            hint.Visible=!shortPanel;
+            body.ResumeLayout(true);
+        };
+        body.SizeChanged+=delegate{fitHeight();};body.HandleCreated+=delegate{fitHeight();};
     }
     static Button SmallButton(string name,Action action){
         var b=Ink.Button(name,action,false);b.Padding=new Padding(4,0,4,0);b.Margin=new Padding(2,1,0,1);return b;
+    }
+    RadioButton ProfileOption(string text,string name,string profile,Action<string> changeProfile){
+        var option=new RadioButton{Name=name,Text=text,AccessibleName=text,Appearance=Appearance.Button,AutoSize=true,
+            FlatStyle=FlatStyle.Flat,Margin=Padding.Empty,Padding=new Padding(4,1,4,1),Font=Ink.Font(9,false),
+            TextAlign=ContentAlignment.MiddleCenter,UseVisualStyleBackColor=false,BackColor=Ink.Panel,ForeColor=Ink.Text,Cursor=Cursors.Hand};
+        option.FlatAppearance.BorderColor=Ink.Line;
+        option.FlatAppearance.CheckedBackColor=Ink.Stage;
+        option.CheckedChanged+=delegate{
+            option.ForeColor=option.Checked?Ink.Text:Ink.Muted;
+            option.FlatAppearance.BorderColor=option.Checked?Ink.Muted:Ink.Line;
+            option.FlatAppearance.MouseOverBackColor=option.Checked?Ink.Stage:Ink.Paper;
+            option.FlatAppearance.MouseDownBackColor=Ink.Stage;
+        };
+        option.Click+=delegate{changeProfile(profile);SyncProfile();};
+        return option;
+    }
+    void SyncProfile(){
+        if(doc==null)return;
+        bool female=doc.BodyProfile==Blockmate.Shared.ClothingProfile.Female;
+        femaleOption.Checked=female;maleOption.Checked=!female;
     }
     int Group(int p){
         int face=SkinView.FaceIndex(p,doc.Size);
@@ -63,8 +109,11 @@ internal sealed class FittingRoom:UserControl
         int part=face/6;return part==0?2:part<4?0:1;
     }
     static int RGB(byte[] rgba,int p){int i=p*4;return rgba[i]<<16|rgba[i+1]<<8|rgba[i+2];}
+    internal void ResetPose(){setPosing(false);Stage.RestPose();}
     internal void Bind(SkinAtlas work){
-        doc=work;point=-1;group=-1;Compare(false);
+        doc=work;point=-1;group=-1;mask.Clear();
+        syncing=true;highlight.Checked=false;near.Checked=false;syncing=false;
+        Compare(false);
         using(var sha=SHA256.Create()){
             byte[] reference=doc.StandardReference();
             string hash=reference==null?null:BitConverter.ToString(sha.ComputeHash(reference)).Replace("-","").ToLowerInvariant();
@@ -129,6 +178,7 @@ internal sealed class FittingRoom:UserControl
     }
     void DrawSkin(){
         if(doc==null)return;byte[] rgba=doc.Pixels;
+        SyncProfile();
         Stage.BodyProfile=doc.BodyProfile;
         if(comparing){Stage.SetSkin(doc.Original);return;}
         if(highlight.Checked&&mask.Count>0){rgba=(byte[])rgba.Clone();foreach(int p in mask){int i=p*4;rgba[i]=(byte)(rgba[i]/4+174);rgba[i+1]=(byte)(rgba[i+1]/4+134);rgba[i+2]=(byte)(rgba[i+2]/4+40);}}

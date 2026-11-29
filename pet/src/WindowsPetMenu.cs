@@ -22,6 +22,7 @@ internal sealed class WindowsPetMenu : IDisposable
         var previousThread = GetWindowThreadProcessId(previous, out var previousPid);
         _thread = new Thread(() => {
             nint menu = 0, owner = 0;
+            MenuGlyphs? glyphs = null;
             var result = new Result(0, null);
             try
             {
@@ -54,6 +55,7 @@ internal sealed class WindowsPetMenu : IDisposable
                 }
                 if (!_disposed && GetForegroundWindow() == previous)
                 {
+                    glyphs = new MenuGlyphs(menu, x, y);
                     ShowWindow(owner, 4); // SW_SHOWNOACTIVATE, outside the visible desktop
                     SetForegroundWindow(owner);
                     if (!_disposed)
@@ -65,6 +67,7 @@ internal sealed class WindowsPetMenu : IDisposable
             {
                 Interlocked.Exchange(ref _owner, 0);
                 if (menu != 0) DestroyMenu(menu);
+                glyphs?.Dispose();
                 if (owner != 0)
                 {
                     if (GetForegroundWindow() == owner && previous != 0 && IsWindowVisible(previous)

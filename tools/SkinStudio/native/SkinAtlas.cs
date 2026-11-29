@@ -36,6 +36,22 @@ internal sealed class SkinAtlas
         if(original==null||original.Length!=pixels.Length)throw new InvalidDataException("底稿尺寸与作品不符。");
         Pixels = pixels; Original = (byte[])original.Clone(); Name = name;
     }
+    internal static SkinAtlas NewGrayDraft(){
+        const int size=64;
+        var pixels=new byte[size*size*4];
+        // Same part and face order as SkinView. A few neutral values keep adjacent
+        // blocks legible in the unlit preview and match the exported texture.
+        int[] partTone={181,171,166,163,160,150};
+        int[] faceLight={0,-6,-18,-12,14,-21};
+        for(int p=0;p<size*size;p++){
+            if(!SkinView.IsBase(p,size))continue;
+            int face=SkinView.FaceIndex(p,size);
+            byte gray=(byte)(partTone[face/6]+faceLight[face%6]);
+            int i=p*4;
+            pixels[i]=gray;pixels[i+1]=gray;pixels[i+2]=gray;pixels[i+3]=255;
+        }
+        return new SkinAtlas(pixels,pixels,"未命名皮肤");
+    }
     internal SkinAtlas FineCopy(){
         if(Size!=64)throw new InvalidOperationException("当前作品已是 128 × 128。");
         string name=Name.Substring(0,Math.Min(Name.Length,57))+" 精绘";
@@ -74,7 +90,7 @@ internal sealed class SkinAtlas
     internal static string ReadProfile(Dictionary<string,object> record){
         object value;
         if(!record.TryGetValue("bodyProfile",out value)||value==null)return null;
-        if(value as string==Blockmate.Shared.ClothingProfile.Full||value as string==Blockmate.Shared.ClothingProfile.Soft)return (string)value;
+        if(Blockmate.Shared.ClothingProfile.IsFemale(value as string))return Blockmate.Shared.ClothingProfile.Female;
         throw new InvalidDataException("无法识别这件作品的躯干款式。");
     }
     internal static SkinAtlas FromProject(Dictionary<string,object> p)
@@ -93,6 +109,7 @@ internal sealed class SkinAtlas
     internal static SkinAtlas Open(string file)
     {
         var info=new FileInfo(file);
+        if(info.Extension.Equals(".zip",StringComparison.OrdinalIgnoreCase))return BlockSkin.OpenZip(info.FullName);
         if(info.Extension.Equals(".blockskin",StringComparison.OrdinalIgnoreCase)||info.Extension.Equals(".json",StringComparison.OrdinalIgnoreCase)){
             if(info.Length>BlockSkin.MaxBytes)throw new InvalidDataException("AI 作品超过 192 KiB。");
             return BlockSkin.Parse(File.ReadAllText(info.FullName,LibraryStore.Utf8));

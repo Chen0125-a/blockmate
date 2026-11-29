@@ -120,9 +120,17 @@ internal sealed class LibraryStore
             Text(card,"id");Text(card,"name");
             var thumb=Text(card,"thumbnail");
             if(thumb.Length!=15360 || Convert.FromBase64String(thumb).Length!=11520)throw new InvalidDataException("缩略图无效。");
-            if(full){
-                var project=Parse(r.ReadLine());SkinAtlas.FromProject(project);
-                card["project"]=project;
+            if(full || !card.ContainsKey("thumbnailVersion")){
+                var project=Parse(r.ReadLine());
+                bool needsPreview=!card.ContainsKey("thumbnailVersion") && SkinAtlas.ReadProfile(project)!=null;
+                if(full || needsPreview){
+                    var doc=SkinAtlas.FromProject(project);
+                    if(needsPreview){
+                        byte[] image=SkinView.RenderProfile(SkinView.Fitted(doc.Pixels),48,60,.44,.12,1,null,null,doc.BodyProfile);
+                        card["thumbnail"]=Convert.ToBase64String(image);
+                    }
+                    if(full)card["project"]=project;
+                }
             }
             return card;
         }
@@ -169,7 +177,7 @@ internal sealed class LibraryStore
         int previous=Convert.ToInt32(args["revision"]);
         int actual=File.Exists(path)?Convert.ToInt32(Read(path,false)["revision"]):0;
         if(previous!=actual || previous<0) throw new InvalidDataException("这件作品已在其他窗口更新。请另存为新作品。");
-        var card=new { id=id, name=name, revision=checked(actual+1), thumbnail=thumb,
+        var card=new { id=id, name=name, revision=checked(actual+1), thumbnail=thumb, thumbnailVersion=1,
             updated=(long)(DateTime.UtcNow-new DateTime(1970,1,1)).TotalMilliseconds };
         Write(path,Json.Serialize(card)+"\n"+Json.Serialize(project),true);
         return new { id=id,revision=card.revision };

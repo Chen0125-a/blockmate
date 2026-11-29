@@ -10,9 +10,10 @@ internal sealed class StudioColorPicker : UserControl
     readonly SpectrumField plane=new SpectrumField(false), hueBar=new SpectrumField(true);
     readonly NumericUpDown[] channels=new NumericUpDown[3];
     readonly TextBox hex=new TextBox{MaxLength=7,Name="HexColor",AccessibleName="十六进制颜色",BorderStyle=BorderStyle.FixedSingle};
-    readonly Panel sample=new Panel{Dock=DockStyle.Fill,BorderStyle=BorderStyle.FixedSingle};
+    readonly Panel sample=new Panel{BorderStyle=BorderStyle.FixedSingle,AccessibleName="当前画笔颜色"};
     readonly List<Color> recent=new List<Color>();
     readonly SwatchTable previous=new SwatchTable(new Color[0],12,"最近使用的颜色");
+    readonly SwatchTable presets=new SwatchTable(PresetColors(),16,"常用色卡"){Name="ColorSwatches"};
     bool syncing;
     double hue,saturation,value;
     internal Action<Color> Changed;
@@ -21,21 +22,23 @@ internal sealed class StudioColorPicker : UserControl
     internal bool EditingValue {get { if(hex.Focused)return true;foreach(var ch in channels)if(ch.ContainsFocus)return true;return false;}}
 
     internal StudioColorPicker(){
-        SuspendLayout();Dock=DockStyle.Fill;BackColor=Ink.Panel;Font=Ink.Font(9,false);Name="ColorInspector";
-        var layout=StudioForm.Table(1,10);layout.Dock=DockStyle.Fill;layout.Padding=new Padding(12,9,12,12);Controls.Add(layout);
-        // Keep numbers and swatches reachable at the minimum window height.
-        foreach(int h in new[]{32,33,5,0,27,29,30,0,25,22})
-            layout.RowStyles.Add(h>0?new RowStyle(SizeType.Absolute,h):new RowStyle(SizeType.Percent,layout.RowStyles.Count==3?64:36));
-        var heading=Ink.Label("调色盘",12,true,Ink.Text);heading.Dock=DockStyle.Fill;layout.Controls.Add(heading,0,0);
-        var current=StudioForm.Table(3,1);current.Dock=DockStyle.Fill;
-        current.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,30));current.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,40));current.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        sample.Margin=new Padding(0,2,2,4);current.Controls.Add(sample,0,0);current.Controls.Add(Caption(" HEX"),1,0);
-        hex.Anchor=AnchorStyles.Left|AnchorStyles.Right;hex.Margin=Padding.Empty;current.Controls.Add(hex,2,0);layout.Controls.Add(current,0,1);
+        SuspendLayout();Dock=DockStyle.Fill;BackColor=Ink.Paper;ForeColor=Ink.Text;Font=Ink.Font(9,false);Name="ColorInspector";
+        var layout=StudioForm.Table(1,9);layout.Dock=DockStyle.Fill;layout.Padding=new Padding(14,9,14,12);Controls.Add(layout);
+        int[] regularRows={40,0,38,22,29,34,0,28,22};
+        foreach(int h in regularRows)
+            layout.RowStyles.Add(h>0?new RowStyle(SizeType.Absolute,h):new RowStyle(SizeType.Percent,layout.RowStyles.Count==1?64:36));
+        var heading=StudioForm.Table(2,1);heading.Dock=DockStyle.Fill;heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var caption=Ink.Label("调色盘",13,true,Ink.Text);caption.Dock=DockStyle.Fill;heading.Controls.Add(caption,0,0);
+        sample.Size=new Size(28,17);sample.Anchor=AnchorStyles.Right;sample.Margin=Padding.Empty;heading.Controls.Add(sample,1,0);layout.Controls.Add(heading,0,0);
+        var current=StudioForm.Table(2,1);current.Dock=DockStyle.Fill;
+        current.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,42));current.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));current.Controls.Add(Caption("HEX"),0,0);
+        hex.Anchor=AnchorStyles.Left|AnchorStyles.Right;hex.Margin=Padding.Empty;hex.BackColor=Ink.Panel;hex.Font=new Font("Consolas",10);
+        current.Controls.Add(hex,1,0);layout.Controls.Add(current,0,2);
         var field=StudioForm.Table(2,1);field.Dock=DockStyle.Fill;field.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));field.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,22));
         plane.Name="SaturationValue";hueBar.Name="Hue";plane.Dock=hueBar.Dock=DockStyle.Fill;plane.Margin=Padding.Empty;hueBar.Margin=new Padding(6,0,0,0);
-        field.Controls.Add(plane,0,0);field.Controls.Add(hueBar,1,0);layout.Controls.Add(field,0,3);
-        var numbers=StudioForm.Table(3,2);numbers.Dock=DockStyle.Fill;layout.Controls.Add(numbers,0,4);layout.SetRowSpan(numbers,2);
-        numbers.RowStyles.Add(new RowStyle(SizeType.Percent,47));numbers.RowStyles.Add(new RowStyle(SizeType.Percent,53));
+        field.Controls.Add(plane,0,0);field.Controls.Add(hueBar,1,0);layout.Controls.Add(field,0,1);
+        var numbers=StudioForm.Table(3,2);numbers.Dock=DockStyle.Fill;layout.Controls.Add(numbers,0,3);layout.SetRowSpan(numbers,2);
+        numbers.RowStyles.Add(new RowStyle(SizeType.Percent,40));numbers.RowStyles.Add(new RowStyle(SizeType.Percent,60));
         string[] names={"红 R","绿 G","蓝 B"};
         for(int i=0;i<3;i++){
             numbers.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/3));numbers.Controls.Add(Caption(names[i]),i,0);
@@ -44,10 +47,9 @@ internal sealed class StudioColorPicker : UserControl
             ch.ValueChanged+=delegate{if(!syncing)SetColor(Color.FromArgb((int)channels[0].Value,(int)channels[1].Value,(int)channels[2].Value));};
             ch.Leave+=delegate{Remember();};
         }
-        layout.Controls.Add(Caption("常用色卡"),0,6);
-        var presets=new SwatchTable(PresetColors(),16,"常用色卡"){Name="ColorSwatches"};
-        presets.Picked=delegate(Color c){SetColor(c);Remember();};layout.Controls.Add(presets,0,7);
-        layout.Controls.Add(Caption("最近用色"),0,8);previous.Picked=SetColor;layout.Controls.Add(previous,0,9);
+        layout.Controls.Add(Caption("常用色卡"),0,5);
+        presets.Picked=delegate(Color c){SetColor(c);Remember();};layout.Controls.Add(presets,0,6);
+        layout.Controls.Add(Caption("最近用色"),0,7);previous.Picked=SetColor;layout.Controls.Add(previous,0,8);
         hueBar.Picked=delegate(double x,double y){hue=y*360;Publish(false);};
         plane.Picked=delegate(double x,double y){saturation=x;value=1-y;Publish(false);};
         plane.MouseUp+=delegate{Remember();};hueBar.MouseUp+=delegate{Remember();};
@@ -64,10 +66,10 @@ internal sealed class StudioColorPicker : UserControl
             float scale;using(var g=CreateGraphics())scale=g.DpiX/96f;
             bool shortWindow=layout.ClientSize.Height/scale<430;
             if(compact==shortWindow)return;compact=shortWindow;
-            int[] sizes=shortWindow?new[]{26,27,2,0,18,23,21,0,18,16}:new[]{32,33,5,0,27,29,30,0,25,22};
+            int[] sizes=shortWindow?new[]{28,0,29,17,23,21,0,19,17}:regularRows;
             layout.SuspendLayout();
             for(int i=0;i<sizes.Length;i++)if(sizes[i]>0)layout.RowStyles[i].Height=sizes[i]*scale;
-            layout.RowStyles[3].Height=shortWindow?55:64;layout.RowStyles[7].Height=shortWindow?45:36;
+            layout.RowStyles[1].Height=shortWindow?55:64;layout.RowStyles[6].Height=shortWindow?45:36;
             layout.ResumeLayout(true);
         };
     }
@@ -136,6 +138,7 @@ internal sealed class StudioColorPicker : UserControl
             for(int i=0;i<3;i++)channels[i].Value=i==0?Selected.R:i==1?Selected.G:Selected.B;
             if(!keepText)hex.Text=Hex(Selected);hex.ForeColor=Ink.Text;IsValid=true;sample.BackColor=Selected;
             plane.Set(hue,saturation,value);hueBar.Set(hue,saturation,value);
+            presets.SetActive(Selected);previous.SetActive(Selected);
         }finally{syncing=false;}
         if(Changed!=null)Changed(Selected);
     }
@@ -200,7 +203,7 @@ internal sealed class SpectrumField : Control
 internal sealed class SwatchTable : Control
 {
     Color[] colors; readonly int columns; int rows;
-    int index;
+    int index;Color activeColor;
     internal Action<Color> Picked;
     internal SwatchTable(Color[] colors,int columns,string label)
     {
@@ -210,6 +213,7 @@ internal sealed class SwatchTable : Control
         SetStyle(ControlStyles.ResizeRedraw,true);
     }
     internal void UpdateColors(Color[] palette){colors=palette;rows=Math.Max(1,(colors.Length+columns-1)/columns);index=Math.Max(0,Math.Min(index,colors.Length-1));Invalidate();}
+    internal void SetActive(Color color){if(activeColor!=color){activeColor=color;Invalidate();}}
     Rectangle Cell(int i)
     {
         int x=i%columns, y=i/columns;
@@ -221,6 +225,11 @@ internal sealed class SwatchTable : Control
             Rectangle box=Cell(i); box.Inflate(-1,-1);
             if(box.Width<=1||box.Height<=1) continue;
             using(var brush=new SolidBrush(colors[i])) e.Graphics.FillRectangle(brush,box);
+            if(!activeColor.IsEmpty&&colors[i].ToArgb()==activeColor.ToArgb()&&box.Width>=7&&box.Height>=7){
+                int diameter=Math.Max(3,Math.Min(8,Math.Min(box.Width,box.Height)/3));
+                using(var dot=new SolidBrush(colors[i].GetBrightness()>.55?Color.Black:Color.White))
+                    e.Graphics.FillEllipse(dot,box.X+(box.Width-diameter)/2,box.Y+(box.Height-diameter)/2,diameter,diameter);
+            }
             if(Focused && i==index) {
                 e.Graphics.DrawRectangle(Pens.Black,box.X,box.Y,box.Width-1,box.Height-1);
                 box.Inflate(-1,-1); e.Graphics.DrawRectangle(Pens.White,box.X,box.Y,box.Width-1,box.Height-1);

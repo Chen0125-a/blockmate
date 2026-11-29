@@ -931,10 +931,6 @@ public partial class Probe : Node
                 else _upCount++;
             }
             if (_releaseMenu.Busy && button.ButtonIndex == MouseButton.Left && button.Pressed) return;
-            if (Peeking && button.ButtonIndex==MouseButton.Left){
-                if(button.Pressed)_peekReturn=true;
-                return;
-            }
             if (LoopInput(button)) return;
             if (button.ButtonIndex == MouseButton.Right && button.Pressed && _view is SteveView)
             {

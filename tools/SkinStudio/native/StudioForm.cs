@@ -15,11 +15,11 @@ internal sealed class StudioForm:Form
     readonly PreviewSurface preview;
     readonly Button historyBack,historyForward,wear,fine;
     readonly ComboBox part=Selector("BodyPart","身体部位"),side=Selector("FaceSide","朝向"),layer=Selector("SkinLayer","绘制层");
-    readonly Label message=Ink.Label("",9,false,Ink.Muted),hover=Ink.Label("",8,false,Ink.Muted),surfaceName=Ink.Label("",10,true,Ink.Text);
+    readonly Label message=Ink.Label("",9,false,Ink.Muted),hover=Ink.Label("",9,false,Ink.Muted),surfaceName=Ink.Label("",9,false,Ink.Muted);
     readonly TextBox title=new TextBox();
     readonly Button[] brushes=new Button[5];
     readonly ToolTip tips=new ToolTip();
-    ToolStripMenuItem undo,redo,grid,profiles,classicProfile,softProfile,fullProfile;
+    ToolStripMenuItem undo,redo,grid;
     readonly List<SkinAtlas> earlierWorks=new List<SkinAtlas>(),laterWorks=new List<SkinAtlas>();
     SkinAtlas doc;bool replacing,selecting;
     internal bool Dirty{get{return doc!=null&&doc.Dirty;}}
@@ -29,12 +29,15 @@ internal sealed class StudioForm:Form
         AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterScreen;
         Size=new Size(1160,710);MinimumSize=new Size(430,410);
         var layout=Table(1,4);layout.Dock=DockStyle.Fill;
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute,26));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,58));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute,27));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,66));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,26));Controls.Add(layout);
-        fitting=new FittingRoom(delegate{return canvas.ColorValue;},EditDetail,PixelsEdited);preview=fitting.Stage;
-        var menu=new MenuStrip{Dock=DockStyle.Fill,BackColor=Ink.Panel,ForeColor=Ink.Muted,Font=Ink.Font(9,false),Padding=new Padding(9,1,0,1)};
+        fitting=new FittingRoom(delegate{return canvas.ColorValue;},EditDetail,PixelsEdited,ChangeProfile);preview=fitting.Stage;
+        var menu=new MenuStrip{Dock=DockStyle.Fill,BackColor=Ink.Paper,ForeColor=Ink.Muted,Font=Ink.Font(9,false),Padding=new Padding(12,1,6,1)};
+        menu.Renderer=Ink.MenuRenderer();
         ToolStripMenuItem file=AddMenu(menu,"文件(&F)"),edit=AddMenu(menu,"编辑(&E)"),view=AddMenu(menu,"视图(&V)");
-        Command(file,"新建默认画稿",Keys.Control|Keys.N,NewWork);Command(file,"导入皮肤或作品…",Keys.Control|Keys.O,Import);
+        Command(file,"从灰模新建",Keys.Control|Keys.N,NewWork);
+        Command(file,"从基础皮肤新建",Keys.None,delegate{OpenNewDraft(BaseDocument,"已打开基础皮肤画稿。");});
+        Command(file,"导入皮肤或作品…",Keys.Control|Keys.O,Import);
         Command(file,"导入并穿上…",Keys.None,delegate{ChooseWork(true);});
         Command(file,"我的皮肤库…",Keys.Control|Keys.L,Library);file.DropDownItems.Add(new ToolStripSeparator());
         Command(file,"保存到皮肤库",Keys.Control|Keys.S,delegate{Save(false);});Command(file,"另存为新作品…",Keys.Control|Keys.Shift|Keys.S,delegate{Save(true);});
@@ -42,10 +45,6 @@ internal sealed class StudioForm:Form
         file.DropDownItems.Add(new ToolStripSeparator());Command(file,"应用到桌宠",Keys.Control|Keys.Enter,Wear);Command(file,"恢复桌宠默认皮肤",Keys.None,Restore);
         Command(file,"软件设置…",Keys.None,settings);
         undo=Command(edit,"撤销",Keys.None,delegate{History(false);});redo=Command(edit,"重做",Keys.None,delegate{History(true);});undo.ShortcutKeyDisplayString="Ctrl+Z";redo.ShortcutKeyDisplayString="Ctrl+Y";
-        profiles=AddMenu(menu,"角色外观");
-        classicProfile=Command(profiles,"男性 · 经典方块",Keys.None,delegate{ChangeProfile(null);});
-        softProfile=Command(profiles,"女性 · 轻立体 (+1.5)",Keys.None,delegate{ChangeProfile(Blockmate.Shared.ClothingProfile.Soft);});
-        fullProfile=Command(profiles,"旧版饱满款 (+2.0)",Keys.None,delegate{ChangeProfile(Blockmate.Shared.ClothingProfile.Full);});
         var manual=AddMenu(menu,"创作帮助");manual.Alignment=ToolStripItemAlignment.Right;
         Command(manual,"参考图与 AI 创作手册…",Keys.F1,OpenGuide);
         Command(manual,"粘贴 AI 作品…",Keys.None,PasteWork);
@@ -62,32 +61,40 @@ internal sealed class StudioForm:Form
         };
         MainMenuStrip=menu;layout.Controls.Add(menu,0,0);
 
-        var top=Table(8,1);top.Dock=DockStyle.Fill;top.BackColor=Ink.Panel;top.Padding=new Padding(12,2,10,4);
+        var top=Table(8,1);top.Dock=DockStyle.Fill;top.BackColor=Ink.Paper;top.Padding=new Padding(18,4,14,6);
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         for(int i=2;i<8;i++)top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var brand=Ink.Label("皮肤工作室",15,true,Ink.Text);brand.AutoSize=true;brand.Margin=new Padding(0,0,12,0);brand.Anchor=AnchorStyles.Left;top.Controls.Add(brand,0,0);
-        var namePanel=Table(1,2);namePanel.Dock=DockStyle.Fill;namePanel.Padding=new Padding(4,1,7,0);
+        var brand=Ink.Label("皮肤工作室",17,false,Ink.Text);brand.AutoSize=true;brand.Margin=new Padding(0,0,20,0);brand.Anchor=AnchorStyles.Left;top.Controls.Add(brand,0,0);
+        var namePanel=Table(1,2);namePanel.Dock=DockStyle.Fill;namePanel.Padding=new Padding(4,2,8,0);
         namePanel.RowStyles.Add(new RowStyle(SizeType.Percent,43));namePanel.RowStyles.Add(new RowStyle(SizeType.Percent,57));
         var nl=Ink.Label("作品名称",8,false,Ink.Muted);nl.Dock=DockStyle.Fill;title.Name="WorkTitle";title.AccessibleName="作品名称";title.MaxLength=60;
-        title.Dock=DockStyle.Fill;title.BackColor=Ink.Panel;title.ForeColor=Ink.Text;title.BorderStyle=BorderStyle.None;title.Font=Ink.Font(10,true);
+        title.Dock=DockStyle.Fill;title.BackColor=Ink.Paper;title.ForeColor=Ink.Text;title.BorderStyle=BorderStyle.None;title.Font=Ink.Font(10,false);
+        title.Enter+=delegate{title.BackColor=Ink.Panel;};title.Leave+=delegate{title.BackColor=Ink.Paper;};
+        title.SizeChanged+=delegate{if(title.IsHandleCreated&&!title.Focused){title.Select(0,0);title.ScrollToCaret();}};
         namePanel.Controls.Add(nl,0,0);namePanel.Controls.Add(title,0,1);top.Controls.Add(namePanel,1,0);
         var library=SmallButton("皮肤库",Library);var import=SmallButton("导入…",Import);
         historyBack=SmallButton("撤销",delegate{History(false);});historyForward=SmallButton("重做",delegate{History(true);});
         tips.SetToolTip(historyBack,"撤销上一步 · Ctrl+Z");tips.SetToolTip(historyForward,"重做 · Ctrl+Y / Ctrl+Shift+Z");
         var save=SmallButton("保存作品",delegate{Save(false);});wear=Ink.Button("保存新作品并穿上",SaveAndWear,true);wear.Padding=new Padding(7,3,7,3);
         var actions=new[]{library,import,historyBack,historyForward,save,wear};
+        foreach(var secondary in new[]{library,import,historyBack,historyForward}){
+            secondary.BackColor=Ink.Paper;secondary.FlatAppearance.BorderSize=0;
+        }
+        historyBack.Margin=new Padding(9,1,0,1);save.Margin=new Padding(9,1,2,1);
         for(int i=0;i<actions.Length;i++){actions[i].Anchor=AnchorStyles.Right;top.Controls.Add(actions[i],i+2,0);}
         layout.Controls.Add(top,0,1);
         var body=Table(3,1);body.Dock=DockStyle.Fill;body.BackColor=Ink.Line;body.Padding=new Padding(1);
         foreach(int n in new[]{41,32,27})body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,n));
-        var drawing=Table(1,6);drawing.BackColor=Ink.Panel;drawing.Dock=DockStyle.Fill;drawing.Padding=new Padding(10,8,10,6);
+        var drawing=Table(1,6);drawing.BackColor=Ink.Panel;drawing.Dock=DockStyle.Fill;drawing.Padding=new Padding(14,9,14,6);
         drawing.Margin=new Padding(0,0,1,0);body.Controls.Add(drawing,0,0);
-        foreach(int h in new[]{34,33,32,31,0,27})drawing.RowStyles.Add(h==0?new RowStyle(SizeType.Percent,100):new RowStyle(SizeType.Absolute,h));
-        var bar=Table(4,1);bar.Dock=DockStyle.Fill;bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));for(int i=0;i<3;i++)bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var paint=Ink.Label("绘制",12,true,Ink.Text);paint.Dock=DockStyle.Fill;bar.Controls.Add(paint,0,0);
+        foreach(int h in new[]{40,36,34,32,0,27})drawing.RowStyles.Add(h==0?new RowStyle(SizeType.Percent,100):new RowStyle(SizeType.Absolute,h));
+        var bar=Table(5,1);bar.Dock=DockStyle.Fill;bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));for(int i=0;i<4;i++)bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var paint=Ink.Label("绘制",13,true,Ink.Text);paint.Dock=DockStyle.Fill;bar.Controls.Add(paint,0,0);
+        var blank=SmallButton("从灰模新建",NewWork);blank.Name="NewGrayDraft";blank.Anchor=AnchorStyles.Right;
+        tips.SetToolTip(blank,"从空白灰模开始画新皮肤 · Ctrl+N");bar.Controls.Add(blank,1,0);
         fine=SmallButton("精细绘制",StartFineCopy);fine.Name="FineDetail";fine.Anchor=AnchorStyles.Right;
-        tips.SetToolTip(fine,"创建 128 × 128 副本，每个像素细分为四格，原作保留。");bar.Controls.Add(fine,1,0);
-        bar.Controls.Add(ZoomButton("−",-1),2,0);bar.Controls.Add(ZoomButton("+",1),3,0);drawing.Controls.Add(bar,0,0);
+        tips.SetToolTip(fine,"创建 128 × 128 副本，每个像素细分为四格，原作保留。");bar.Controls.Add(fine,2,0);
+        bar.Controls.Add(ZoomButton("−",-1),3,0);bar.Controls.Add(ZoomButton("+",1),4,0);drawing.Controls.Add(bar,0,0);
         var picks=Table(3,1);picks.Dock=DockStyle.Fill;
         foreach(int n in new[]{34,31,35})picks.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,n));
         part.Items.AddRange(SkinView.Parts);side.Items.AddRange(SkinView.Sides);layer.Items.AddRange(new[]{"可见外观","基础层","外层装饰"});
@@ -101,24 +108,34 @@ internal sealed class StudioForm:Form
             }};}
         drawing.Controls.Add(picks,0,1);
         string[] tools={"画笔","橡皮","填充","取色","平移"},helps={"B · 画一笔","E · 基础层恢复原色，外层擦成透明","F · 填充这个面中的相连同色","I · 从画面取色，右键也可取色","H · 拖动画布，中键也可平移"};
-        var toolRow=Table(5,1);toolRow.Dock=DockStyle.Fill;drawing.Controls.Add(toolRow,0,2);
+        var toolRow=Table(5,1);toolRow.Dock=DockStyle.Fill;toolRow.BackColor=Ink.Paper;toolRow.Padding=new Padding(2);drawing.Controls.Add(toolRow,0,2);
         for(int i=0;i<5;i++){int j=i;toolRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,20));
             var b=SmallButton(tools[i],delegate{SelectTool((BrushTool)j);});b.AutoSize=false;b.Dock=DockStyle.Fill;b.Margin=new Padding(0,1,i<4?2:0,1);
-            b.Padding=Padding.Empty;b.AccessibleName=tools[i];tips.SetToolTip(b,helps[i]);brushes[i]=b;toolRow.Controls.Add(b,i,0);}
+            b.FlatAppearance.BorderSize=0;b.Padding=Padding.Empty;b.AccessibleName=tools[i];tips.SetToolTip(b,helps[i]);brushes[i]=b;toolRow.Controls.Add(b,i,0);}
         surfaceName.Dock=DockStyle.Fill;drawing.Controls.Add(surfaceName,0,3);
         canvas.Name="FaceCanvas";canvas.Dock=DockStyle.Fill;canvas.Margin=Padding.Empty;drawing.Controls.Add(canvas,0,4);
         hover.Dock=DockStyle.Fill;drawing.Controls.Add(hover,0,5);
         fitting.Margin=new Padding(0,0,1,0);palette.Margin=Padding.Empty;body.Controls.Add(fitting,1,0);body.Controls.Add(palette,2,0);
-        layout.Controls.Add(body,0,2);message.Padding=new Padding(12,0,0,0);message.Dock=DockStyle.Fill;layout.Controls.Add(message,0,3);
+        layout.Controls.Add(body,0,2);message.Padding=new Padding(14,0,0,0);message.Dock=DockStyle.Fill;layout.Controls.Add(message,0,3);
 
         palette.Changed=delegate(Color c){canvas.ColorValue=c;};
         canvas.Changed=fitting.LivePaint;canvas.StrokeFinished=PixelsEdited;canvas.Hover=delegate(string s){hover.Text=s;};canvas.Pick=ColorChanged;
         title.TextChanged+=delegate{if(doc!=null&&!replacing){doc.Name=title.Text.Trim();doc.Dirty=true;UpdateState();}};
         KeyPreview=true;KeyDown+=KeyShortcut;SelectTool(BrushTool.Pencil);ColorChanged(palette.Selected);
-        SkinAtlas active=CurrentWork();Use(active??BaseDocument());
-        Say(active==null?"已打开基础皮肤。":active.Id==null?"已打开当前穿戴的合成外观，可保存为新作品。":"已打开桌宠当前穿戴的库中原作。");
-        var compactTabs=new TabControl{Dock=DockStyle.Fill,Visible=false,Name="CompactWorkspace",AccessibleName="创作面板"};
+        SkinAtlas active=CurrentWork();Use(active??SkinAtlas.NewGrayDraft());
+        Say(active==null?"从灰模开始绘制，保存后可在皮肤库找到作品。":active.Id==null?"已打开当前穿戴的合成外观，可保存为新作品。":"已打开桌宠当前穿戴的库中原作。");
+        var compactTabs=new TabControl{Dock=DockStyle.Fill,Visible=false,Name="CompactWorkspace",AccessibleName="创作面板",
+            Padding=new Point(14,5),DrawMode=TabDrawMode.OwnerDrawFixed,Font=Ink.Font(9,false)};
         foreach(string panel in new[]{"绘制","三维预览","调色盘"})compactTabs.TabPages.Add(panel);
+        compactTabs.DrawItem+=delegate(object sender,DrawItemEventArgs e){
+            bool selected=e.Index==compactTabs.SelectedIndex;
+            using(var fill=new SolidBrush(selected?Ink.Panel:Ink.Paper))e.Graphics.FillRectangle(fill,e.Bounds);
+            TextRenderer.DrawText(e.Graphics,compactTabs.TabPages[e.Index].Text,e.Font,e.Bounds,selected?Ink.Text:Ink.Muted,
+                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+            if(selected){using(var pen=new Pen(Ink.Night,Math.Max(1,e.Graphics.DpiX/72f))){
+                e.Graphics.DrawLine(pen,e.Bounds.Left+5,e.Bounds.Bottom-2,e.Bounds.Right-5,e.Bounds.Bottom-2);}}
+            e.DrawFocusRectangle();
+        };
         var workspace=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};
         layout.Controls.Remove(body);workspace.Controls.Add(body);workspace.Controls.Add(compactTabs);layout.Controls.Add(workspace,0,2);
         bool compact=false;
@@ -143,7 +160,7 @@ internal sealed class StudioForm:Form
         Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));ClientSizeChanged+=delegate{adapt();};Shown+=delegate{adapt();canvas.Focus();title.SelectionLength=0;};
     }
     double CreateScale(){using(var g=CreateGraphics())return g.DpiX/96.0;}
-    static ComboBox Selector(string key,string name){return new ComboBox{ Name=key,AccessibleName=name,DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Standard,Margin=new Padding(0,0,3,0),IntegralHeight=true};}
+    static ComboBox Selector(string key,string name){return new ComboBox{ Name=key,AccessibleName=name,DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,BackColor=Ink.Paper,ForeColor=Ink.Text,Margin=new Padding(0,0,4,0),IntegralHeight=true};}
     internal static TableLayoutPanel Table(int cols,int rows){
         var t=new TableLayoutPanel{ColumnCount=cols,RowCount=rows,Padding=Padding.Empty,Margin=Padding.Empty};
         if(cols==1)t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));if(rows==1)t.RowStyles.Add(new RowStyle(SizeType.Percent,100));return t;
@@ -166,7 +183,7 @@ internal sealed class StudioForm:Form
         if(i>=0){SelectTool((BrushTool)i);e.Handled=true;}
     }
     void SelectTool(BrushTool tool){canvas.Tool=tool;canvas.Cursor=tool==BrushTool.Pan?Cursors.Hand:Cursors.Cross;
-        for(int i=0;i<brushes.Length;i++){bool active=(int)tool==i;var b=brushes[i];b.BackColor=active?Ink.Night:Ink.Panel;b.ForeColor=active?Ink.Panel:Ink.Text;b.FlatAppearance.BorderColor=active?Ink.Night:Ink.Line;}}
+        for(int i=0;i<brushes.Length;i++){bool active=(int)tool==i;var b=brushes[i];b.BackColor=active?Ink.Stage:Ink.Paper;b.ForeColor=active?Ink.Text:Ink.Muted;}}
     void ColorChanged(Color c){palette.SetColor(c);}
     void PixelsEdited(){laterWorks.Clear();TrimHistory();palette.Remember();canvas.RefreshPixels();fitting.SelectPixels();UpdateState();}
     void EditDetail(int p){int face=SkinView.FaceIndex(p,doc.Size);if(face>=0)SelectFace(face/6,face%6,true);}
@@ -202,9 +219,7 @@ internal sealed class StudioForm:Form
     }
     void Use(SkinAtlas d){replacing=true;doc=d;title.Text=d.Name;replacing=false;canvas.Doc=d;canvas.RefreshPixels();fitting.Bind(d);SelectFace(part.SelectedIndex,side.SelectedIndex,false);UpdateState();}
     void UpdateState(){Text=(Dirty?"● ":"")+(String.IsNullOrWhiteSpace(doc.Name)?"未命名":doc.Name)+" · 皮肤工作室";historyBack.Enabled=undo.Enabled=doc.CanUndo||earlierWorks.Count>0;historyForward.Enabled=redo.Enabled=doc.CanRedo||laterWorks.Count>0;wear.Text=doc.Id!=null&&!Dirty?"穿上这件作品":"保存新作品并穿上";
-        fine.Enabled=doc.Size==64;fine.Text=doc.Size==64?"精细绘制":"128 × 128";
-        classicProfile.Checked=doc.BodyProfile==null;softProfile.Checked=doc.BodyProfile==Blockmate.Shared.ClothingProfile.Soft;fullProfile.Checked=doc.BodyProfile==Blockmate.Shared.ClothingProfile.Full;
-        profiles.Text=classicProfile.Checked?"角色 · 男性":softProfile.Checked?"角色 · 女性":"角色 · 旧款";}
+        fine.Enabled=doc.Size==64;fine.Text=doc.Size==64?"精细绘制":"128 × 128";}
     void ChangeProfile(string profile){
         if(doc==null||doc.Editing||doc.BodyProfile==profile)return;
         doc.Begin();doc.BodyProfile=profile;doc.Finish();laterWorks.Clear();TrimHistory();
@@ -218,7 +233,16 @@ internal sealed class StudioForm:Form
     }
     void ClosingStudio(object sender,FormClosingEventArgs e){if(!LeaveDraft())e.Cancel=true;}
     void Run(Action action){try{action();}catch(Exception ex){Say(ex.Message);MessageBox.Show(this,ex.Message,"皮肤工作室",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
-    void NewWork(){Run(delegate{if(LeaveDraft()){earlierWorks.Clear();laterWorks.Clear();Use(BaseDocument());canvas.Fit();Say("已新建画稿。");}});}
+    void NewWork(){OpenNewDraft(SkinAtlas.NewGrayDraft,"已新建灰模，保存后可在皮肤库找到作品。");}
+    void OpenNewDraft(Func<SkinAtlas> create,string notice){Run(delegate{
+        if(doc.Editing||!LeaveDraft())return;
+        var fresh=create();
+        earlierWorks.Clear();laterWorks.Clear();
+        fitting.ResetPose();
+        Use(fresh);
+        part.SelectedIndex=0;side.SelectedIndex=0;layer.SelectedIndex=(int)PaintLayer.Appearance;
+        SelectTool(BrushTool.Pencil);canvas.Fit();Say(notice);
+    });}
     // Imports and fine copies each consume one of the same 64 undo steps as strokes.
     void TrimHistory(){
         int remaining=64-doc.UndoCount;
@@ -245,7 +269,7 @@ internal sealed class StudioForm:Form
     }
     void Import(){ChooseWork(false);}
     void ChooseWork(bool apply){
-        using(var dlg=new OpenFileDialog{Filter="皮肤与作品|*.blockskin;*.json;*.skinstudio;*.png",Title=apply?"选择作品，保存并穿上":"导入皮肤或 AI 作品"})
+        using(var dlg=new OpenFileDialog{Filter="皮肤与作品|*.blockskin;*.zip;*.json;*.skinstudio;*.png",Title=apply?"选择作品，保存并穿上":"导入皮肤或 AI 作品"})
             if(dlg.ShowDialog(this)==DialogResult.OK)Run(delegate{Receive(SkinAtlas.Open(dlg.FileName),apply);});
     }
     void OpenGuide(){Run(delegate{using(var guide=new CreatorGuide()){if(guide.ShowDialog(this)==DialogResult.OK)PasteWork();}});}
@@ -306,13 +330,30 @@ internal sealed class StudioForm:Form
 }
 
 internal sealed class NameDialog:Form{
+    readonly TextBox nameBox;
+    internal NameDialog(string value){
+        SuspendLayout();
+        Text="另存为新作品";FormBorderStyle=FormBorderStyle.FixedDialog;StartPosition=FormStartPosition.CenterParent;
+        MinimizeBox=MaximizeBox=ShowInTaskbar=false;Font=Ink.Font(9,false);BackColor=Ink.Panel;ForeColor=Ink.Text;
+        AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;ClientSize=new Size(360,160);
+        var content=StudioForm.Table(1,3);content.Dock=DockStyle.Fill;
+        content.RowStyles.Add(new RowStyle(SizeType.AutoSize));content.RowStyles.Add(new RowStyle(SizeType.Percent,100));content.RowStyles.Add(new RowStyle(SizeType.AutoSize));Controls.Add(content);
+        var label=Ink.Label("作品名称",13,false,Ink.Text);label.AutoSize=true;label.Margin=new Padding(20,18,20,6);content.Controls.Add(label,0,0);
+        nameBox=new TextBox{MaxLength=60,Text=value.Substring(0,Math.Min(value.Length,60)),BorderStyle=BorderStyle.FixedSingle,
+            Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right,Margin=new Padding(20,2,20,4),AccessibleName="作品名称",BackColor=Ink.Panel,ForeColor=Ink.Text};
+        content.Controls.Add(nameBox,0,1);
+        var actions=new FlowLayoutPanel{FlowDirection=FlowDirection.RightToLeft,AutoSize=true,Dock=DockStyle.Fill,Margin=Padding.Empty,Padding=new Padding(12,6,14,6),BackColor=Ink.Paper};
+        content.Controls.Add(actions,0,2);
+        var save=Ink.Button("保存",delegate{DialogResult=DialogResult.OK;},true);
+        var cancel=Ink.Button("取消",delegate{DialogResult=DialogResult.Cancel;},false);
+        actions.Controls.Add(save);actions.Controls.Add(cancel);
+        save.Enabled=!String.IsNullOrWhiteSpace(nameBox.Text);
+        nameBox.TextChanged+=delegate{save.Enabled=!String.IsNullOrWhiteSpace(nameBox.Text);};
+        AcceptButton=save;CancelButton=cancel;ResumeLayout(true);PerformAutoScale();CreatorGuide.FitScreen(this);
+    }
     internal static string Ask(IWin32Window parent,string value){
-        using(var f=new NameDialog{Text="另存为新作品",FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false,Font=Ink.Font(9,false),ShowInTaskbar=false}){
-            f.SuspendLayout();f.AutoScaleDimensions=new SizeF(96,96);f.AutoScaleMode=AutoScaleMode.Dpi;f.ClientSize=new Size(330,110);
-            var t=new TextBox{Left=16,Top=15,Width=297,MaxLength=60,Text=value.Substring(0,Math.Min(value.Length,60))};var yes=Ink.Button("保存",delegate{if(!String.IsNullOrWhiteSpace(t.Text))f.DialogResult=DialogResult.OK;},true);yes.Location=new Point(234,60);
-            var no=Ink.Button("取消",delegate{f.DialogResult=DialogResult.Cancel;},false);no.Location=new Point(155,60);
-            f.Controls.AddRange(new Control[]{t,no,yes});f.AcceptButton=yes;f.CancelButton=no;f.ResumeLayout(true);f.PerformAutoScale();
-            return f.ShowDialog(parent)==DialogResult.OK?t.Text.Trim():null;
+        using(var f=new NameDialog(value)){
+            return f.ShowDialog(parent)==DialogResult.OK?f.nameBox.Text.Trim():null;
         }
     }
 }
