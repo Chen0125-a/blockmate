@@ -55,21 +55,48 @@ internal sealed class SettingsForm:Form
     readonly Label startState=Ink.Label("",9,false,Ink.Muted);
     readonly Button startButton;
     readonly string launcher;
+    readonly LibraryStore store;
+    readonly PreviewSurface model=new PreviewSurface{Dock=DockStyle.Fill,Interactive=false,Outer=false,Cursor=Cursors.Default,TabStop=false,AccessibleName="当前桌宠外观"};
+    readonly Timer skinCheck=new Timer{Interval=1000};
+    readonly byte[] defaultPixels;
+    long fileTime=-1,fileLength=-2;
     bool busy,readable;
-    internal SettingsForm(string folder,Action studio){
+    internal SettingsForm(string folder,string root,Action studio){
+        store=new LibraryStore(root);
+        defaultPixels=SkinAtlas.Open(Path.Combine(folder,"assets","default.png")).Pixels;
         SuspendLayout();launcher=Path.Combine(folder,"Blockmate.exe");Text="设置 · Blockmate";Font=Ink.Font(9,false);AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
         FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;BackColor=Ink.Paper;ClientSize=new Size(530,424);
         var panel=StudioForm.Table(1,4);panel.Dock=DockStyle.Fill;panel.RowStyles.Add(new RowStyle(SizeType.Absolute,125));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,121));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,97));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));Controls.Add(panel);
         var banner=StudioForm.Table(2,1);banner.Dock=DockStyle.Fill;banner.BackColor=Ink.Night;banner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));banner.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,137));panel.Controls.Add(banner,0,0);
         var identity=StudioForm.Table(1,2);identity.Dock=DockStyle.Fill;identity.Padding=new Padding(26,20,0,13);identity.RowStyles.Add(new RowStyle(SizeType.Percent,60));identity.RowStyles.Add(new RowStyle(SizeType.Percent,40));
         var name=Ink.Label("Blockmate",23,true,Color.White);name.Dock=DockStyle.Fill;var sub=Ink.Label("桌面设置",10,false,Ink.Mint);sub.Dock=DockStyle.Fill;identity.Controls.Add(name,0,0);identity.Controls.Add(sub,0,1);banner.Controls.Add(identity,0,0);
-        var model=new PreviewSurface{Dock=DockStyle.Fill,Interactive=false,Cursor=Cursors.Default,TabStop=false,AccessibleName="Blockmate基础外观"};model.SetSkin(SkinAtlas.Open(Path.Combine(folder,"assets","default.png")).Pixels);banner.Controls.Add(model,1,0);
+        model.SetSkin(defaultPixels);RefreshWorn();banner.Controls.Add(model,1,0);
+        skinCheck.Tick+=delegate{RefreshWorn();};
+        VisibleChanged+=delegate{skinCheck.Enabled=Visible;};
         var enter=Ink.Button("打开工作室",studio,true);var note=Ink.Label("绘制皮肤、旋转试衣，或打开已保存的作品。",9,false,Ink.Muted);
         panel.Controls.Add(Row("皮肤工作室",note,enter),0,1);startButton=Ink.Button("正在读取",delegate{RefreshStart(readable);},false);
         panel.Controls.Add(Row("登录时启动",startState,startButton),0,2);
         var foot=Ink.Label("右键桌宠可控制行动，通知区域图标可打开软件设置。",9,false,Ink.Muted);foot.Dock=DockStyle.Fill;foot.Padding=new Padding(26,0,16,0);panel.Controls.Add(foot,0,3);
         Shown+=delegate{RefreshStart(false);};Activated+=delegate{if(Visible)RefreshStart(false);};ResumeLayout(true);PerformAutoScale();
     }
+    void RefreshWorn(){
+        try{
+            var info=new FileInfo(store.SelectionPath);
+            long length=info.Exists?info.Length:-1;
+            long time=length<0?0:info.LastWriteTimeUtc.Ticks;
+            if(length==fileLength&&time==fileTime)return;
+            fileLength=length;fileTime=time;
+            string profile,source;
+            byte[] pixels=store.ReadWorn(out profile,out source);
+            model.BodyProfile=profile;
+            model.SetSkin(pixels??defaultPixels);
+        }catch(IOException){fileLength=-2;}
+        catch(UnauthorizedAccessException){fileLength=-2;}
+        catch(Exception){
+            // A rejected selection must leave the last valid look on screen, as in the pet.
+        }
+    }
+    protected override void Dispose(bool disposing){if(disposing)skinCheck.Dispose();base.Dispose(disposing);}
     static TableLayoutPanel Row(string label,Label sub,Button button){
         var row=StudioForm.Table(2,1);row.Dock=DockStyle.Fill;row.BackColor=Ink.Panel;row.Margin=new Padding(13,12,13,0);row.Padding=new Padding(13,11,12,11);
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));var labels=StudioForm.Table(1,2);labels.Dock=DockStyle.Fill;

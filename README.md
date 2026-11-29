@@ -2,17 +2,17 @@
 
 一个住在 Windows 桌面边缘的方块伙伴。抓住手臂或腿，它会随着重心摆动；松手后会落地、撑起身体，再继续活动。想自己画衣服，可以打开随软件安装的原生皮肤工作室。
 
-![Blockmate 工作室示例角色](docs/preview.png)
+![橘子连帽衫在 Blockmate 工作室中的正面与背面](docs/preview.png)
 
-**[下载安装程序 · Windows x64](https://github.com/Chen0125-a/blockmate/releases/download/v0.6.0-alpha/Blockmate-0.6.0-alpha-Setup-x64.exe)**　·　[便携 ZIP、校验值和版本说明](https://github.com/Chen0125-a/blockmate/releases/tag/v0.6.0-alpha)
+**[下载安装程序 · Windows x64](https://github.com/Chen0125-a/blockmate/releases/download/v0.6.1-alpha/Blockmate-0.6.1-alpha-Setup-x64.exe)**　·　[便携 ZIP、校验值和版本说明](https://github.com/Chen0125-a/blockmate/releases/tag/v0.6.1-alpha)
 
 ## 第一次打开
 
 1. 双击安装程序，选择位置。桌面快捷方式和开机自启可在安装时勾选。也可完整解压便携包，再运行 `Blockmate.exe`。
-2. 左键按住角色的手臂或腿，轻提后松开。右键角色选择坐姿或靠边躲藏。通知区域图标提供软件设置、显示和退出。
+2. 左键按住角色的手臂或腿，轻提后松开。右键角色可选择坐姿或「靠边探头」。探头时，右键选择「返回」即可回到桌面。通知区域图标提供软件设置、显示和退出。
 3. 从开始菜单打开「Blockmate · 皮肤工作室」。打开皮肤库可编辑之前的作品，点「穿上这件作品」应用。新作品可选男性或女性外观，女性款胸前最大前凸 1.5 个模型像素，原有 +2.0 作品保留原造型。
 
-![桌宠实际探头与返回](docs/peek.png)
+![身穿橘子连帽衫的实际桌宠靠边探头与返回](docs/peek.png)
 
 ## 只有一张参考图，也能做皮肤
 
@@ -26,6 +26,15 @@
 | 64×64 / 128×128 经典宽臂皮肤 PNG | 按图集直接导入。PNG 只携带像素 |
 
 [给外部 AI 的文件规范](tools/SkinStudio/creator/AI创作说明.md) · [可导入的分享示例](tools/SkinStudio/creator/海港信使.blockskin)
+
+<details>
+<summary>查看实际工作室和桌面设置</summary>
+
+![在原生工作室编辑橘子连帽衫](docs/studio.png)
+
+![设置页显示当前穿戴的橘子连帽衫](docs/settings.png)
+
+</details>
 
 ## 反馈与开发
 

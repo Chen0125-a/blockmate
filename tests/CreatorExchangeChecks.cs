@@ -18,6 +18,49 @@ internal static class CreatorExchangeChecks {
     static object Parse(string text){return Call(asm.GetType("BlockSkin",true),null,"Parse",text);}
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
     static void Reject(string text){try{Parse(text);}catch(TargetInvocationException){return;}throw new Exception("Bad input unexpectedly accepted");}
+    static void CheckSettings(string folder,string root,string template,string selection,object work){
+        Type atlas=asm.GetType("SkinAtlas",true),settingsType=asm.GetType("SettingsForm",true);
+        byte[] basePixels=(byte[])atlas.GetField("Pixels",Flags).GetValue(Call(atlas,null,"Open",template));
+        byte[] original=(byte[])atlas.GetField("Pixels",Flags).GetValue(work);
+        // A translucent overlay visibly darkens the outfit if a baked selection is composed twice.
+        int cell=(int)Call(asm.GetType("SkinView",true),null,"FacePixel",1,0,true,128)*4;
+        original[cell]=231;original[cell+1]=47;original[cell+2]=71;original[cell+3]=128;
+        byte[] fitted=(byte[])Call(asm.GetType("SkinView",true),null,"Fitted",original);
+        var storeType=asm.GetType("LibraryStore",true);
+        object store=Activator.CreateInstance(storeType,Flags,null,new object[]{root},null);
+        Action<string> wear=delegate(string body){
+            Call(storeType,store,"Call","apply",new Dictionary<string,object>{{"pixels",Convert.ToBase64String(fitted)},{"bodyProfile",body}});
+        };
+        Func<string,byte[]> readWorn=delegate(string file){
+            var saved=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file));
+            return (byte[])Call(atlas,null,"Decode",Convert.FromBase64String((string)saved["pngBase64"]));
+        };
+        byte[] initial=readWorn(selection);
+        using(var form=(Form)Activator.CreateInstance(settingsType,Flags,null,new object[]{folder,root,(Action)delegate{}},null)){
+            form.ShowInTaskbar=false;form.StartPosition=FormStartPosition.Manual;form.Location=new Point(-16000,-16000);
+            form.Show();Application.DoEvents();
+            Control model=Tree(form).First(c=>c.AccessibleName=="当前桌宠外观");
+            Action<byte[],string> expect=delegate(byte[] pixels,string body){
+                var end=DateTime.UtcNow.AddSeconds(3);
+                while(true){
+                    Application.DoEvents();
+                    var worn=(byte[])model.GetType().GetField("texture",Flags).GetValue(model);
+                    var profile=(string)model.GetType().GetField("BodyProfile",Flags).GetValue(model);
+                    if(worn.SequenceEqual(pixels)&&profile==body)return;
+                    Check(DateTime.UtcNow<end,"Settings differs from current wear: "+body);
+                    System.Threading.Thread.Sleep(20);
+                }
+            };
+            expect(initial,"soft15");
+            wear("full2");expect(fitted,"full2");
+            wear(null);expect(fitted,null);
+            File.WriteAllText(selection,"{}");
+            Call(settingsType,form,"RefreshWorn");expect(fitted,null);
+            Call(storeType,store,"Call","restore",new Dictionary<string,object>());expect(basePixels,null);
+            wear("soft15");expect(fitted,"soft15");
+            File.Delete(selection);expect(basePixels,null);
+        }
+    }
     [STAThread] static int Main(string[] args){
         try{
             SetProcessDpiAwarenessContext((IntPtr)(-4));Application.EnableVisualStyles();
@@ -71,6 +114,7 @@ internal static class CreatorExchangeChecks {
                     if(pass==0){tabs.SelectedIndex=0;using(var b=new Bitmap(form.Width,form.Height)){form.DrawToBitmap(b,form.ClientRectangle);b.Save(Path.Combine(root,"narrow.png"));}}
                 }
             }
+            CheckSettings(Path.GetDirectoryName(Path.GetFullPath(args[0])),root,template,selection,texture);
             using(var paste=(Form)Activator.CreateInstance(asm.GetType("PasteSkinDialog",true),true)){
                 paste.ShowInTaskbar=false;paste.StartPosition=FormStartPosition.Manual;paste.Location=new Point(-16000,-16000);
                 paste.Show();Application.DoEvents();var input=Tree(paste).OfType<TextBox>().Single();
@@ -80,6 +124,7 @@ internal static class CreatorExchangeChecks {
                 Check(paste.DialogResult==DialogResult.OK&&(bool)paste.GetType().GetField("ApplyNow",Flags).GetValue(paste),"Paste fenced JSON");
             }
             Console.WriteLine("PASS native embedded guide/sample, 64/128 faces, malformed files, local save+wear+repeat, profiles, undo, narrow/wide/narrow.");
+            Console.WriteLine("PASS live settings banner follows 64/128 skins, translucent overlays, classic/soft15/full2, restore and missing selection.");
             return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
     }

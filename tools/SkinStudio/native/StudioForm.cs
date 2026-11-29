@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Windows.Forms;
 
 internal sealed class StudioForm:Form
@@ -116,7 +115,7 @@ internal sealed class StudioForm:Form
         canvas.Changed=fitting.LivePaint;canvas.StrokeFinished=PixelsEdited;canvas.Hover=delegate(string s){hover.Text=s;};canvas.Pick=ColorChanged;
         title.TextChanged+=delegate{if(doc!=null&&!replacing){doc.Name=title.Text.Trim();doc.Dirty=true;UpdateState();}};
         KeyPreview=true;KeyDown+=KeyShortcut;SelectTool(BrushTool.Pencil);ColorChanged(palette.Selected);
-        SkinAtlas active=CurrentWork(root);Use(active??BaseDocument());
+        SkinAtlas active=CurrentWork();Use(active??BaseDocument());
         Say(active==null?"已打开基础皮肤。":active.Id==null?"已打开当前穿戴的合成外观，可保存为新作品。":"已打开桌宠当前穿戴的库中原作。");
         var compactTabs=new TabControl{Dock=DockStyle.Fill,Visible=false,Name="CompactWorkspace",AccessibleName="创作面板"};
         foreach(string panel in new[]{"绘制","三维预览","调色盘"})compactTabs.TabPages.Add(panel);
@@ -179,19 +178,14 @@ internal sealed class StudioForm:Form
         hover.Text=target==PaintLayer.Appearance?"画在角色当前可见的颜色上。":target==PaintLayer.Outer?"透明格可添加装饰。":"正在单独查看并编辑基础层。";
     }
     SkinAtlas BaseDocument(){var d=SkinAtlas.Open(template);d.Name="原创基础皮肤";return d;}
-    SkinAtlas CurrentWork(string root){
+    SkinAtlas CurrentWork(){
         // Prefer an editable original, but an applied skin need not have a library entry.
         byte[] current=null;string bodyProfile=null;
         try{
-            var file=new FileInfo(Path.Combine(root,"Skins","skin-selection.v1.json"));
-            if(!file.Exists||file.Length>180000)return null;
-            var s=LibraryStore.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file.FullName));
-            if(Convert.ToInt32(s["schema"])!=1||(string)s["model"]!="classic"||(string)s["mode"]!="custom")return null;
-            bodyProfile=SkinAtlas.ReadProfile(s);
-            var bytes=Convert.FromBase64String((string)s["pngBase64"]);
-            using(var sha=SHA256.Create())if(!String.Equals((string)s["sha256"],BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-",""),StringComparison.OrdinalIgnoreCase))return null;
-            current=SkinAtlas.Decode(bytes);object preferred;s.TryGetValue("sourceWork",out preferred);
-            foreach(string id in store.WorkIds(preferred as string)){
+            string preferred;
+            current=store.ReadWorn(out bodyProfile,out preferred);
+            if(current==null)return null;
+            foreach(string id in store.WorkIds(preferred)){
                 try{var entry=AsMap(store.Call("load",SkinAtlas.Args("id",id)));
                     if(entry.ContainsKey("recovered"))continue;var original=SkinAtlas.FromProject((Dictionary<string,object>)entry["project"]);
                     if(original.BodyProfile!=bodyProfile||!SkinView.Fitted(original.Pixels).SequenceEqual(current))continue;

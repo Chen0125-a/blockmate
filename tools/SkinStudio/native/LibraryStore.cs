@@ -16,6 +16,7 @@ internal sealed class LibraryStore
     internal static readonly Encoding Utf8 = new UTF8Encoding(false, true);
     readonly string library;
     readonly string selection;
+    internal string SelectionPath { get { return selection; } }
     internal LibraryStore(string root)
     {
         library = Path.Combine(Path.GetFullPath(root), "StudioLibrary");
@@ -32,6 +33,45 @@ internal sealed class LibraryStore
         object value;
         if (!args.TryGetValue(key, out value) || !(value is string)) throw new InvalidDataException("缺少有效字段 " + key);
         return (string)value;
+    }
+    // These pixels are already composited exactly as they were written for the pet.
+    internal byte[] ReadWorn(out string bodyProfile, out string sourceWork)
+    {
+        bodyProfile=null;
+        sourceWork=null;
+        Dictionary<string,object> record;
+        try{
+            using(var stream=new FileStream(selection,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete))
+            using(var reader=new StreamReader(stream,Utf8)){
+                if(stream.Length<1||stream.Length>144*1024)throw new InvalidDataException("穿戴记录尺寸无效。");
+                record=Parse(reader.ReadToEnd());
+            }
+        }catch(FileNotFoundException){return null;}
+        catch(DirectoryNotFoundException){return null;}
+        if(Convert.ToInt32(record["schema"])!=1||Text(record,"model")!="classic")
+            throw new InvalidDataException("无法读取穿戴记录。");
+        string mode=Text(record,"mode");
+        if(mode=="default"&&record["sha256"]==null&&record["pngBase64"]==null)return null;
+        if(mode!="custom")throw new InvalidDataException("穿戴模式无效。");
+        object profile;
+        if(record.TryGetValue("bodyProfile",out profile)&&!Object.Equals(profile,"classic"))
+            bodyProfile=SkinAtlas.ReadProfile(record);
+        byte[] bytes=Convert.FromBase64String(Text(record,"pngBase64"));
+        if(bytes.Length<57||bytes.Length>96*1024)throw new InvalidDataException("穿戴图像尺寸无效。");
+        using(var sha=SHA256.Create()){
+            string hash=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","");
+            if(!String.Equals(hash,Text(record,"sha256"),StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("穿戴图像校验失败。");
+        }
+        byte[] pixels=SkinAtlas.Decode(bytes);
+        CheckBase(pixels,SkinAtlas.SizeOf(pixels));
+        object source;
+        if(record.TryGetValue("sourceWork",out source))sourceWork=source as string;
+        return pixels;
+    }
+    static void CheckBase(byte[] rgba,int size){
+        for(int p=0;p<size*size;p++)if(SkinView.IsBase(p,size)&&rgba[p*4+3]!=255)
+            throw new InvalidDataException("基础面含透明像素。请导入经典宽臂图集或补全基础面。");
     }
     static byte[] Pixels(Dictionary<string,object> args, string key)
     {
@@ -139,8 +179,7 @@ internal sealed class LibraryStore
         string bodyProfile=SkinAtlas.ReadProfile(args);
         byte[] rgba=Pixels(args,"pixels");
         int size=SkinAtlas.SizeOf(rgba);
-        for(int p=0;p<size*size;p++)if(SkinView.IsBase(p,size)&&rgba[p*4+3]!=255)
-            throw new InvalidDataException("基础面含透明像素。请导入经典宽臂图集或补全基础面。");
+        CheckBase(rgba,size);
         byte[] png;
         using(var image=SkinAtlas.BitmapFrom(rgba,size,size))
         using(var stream=new MemoryStream()){

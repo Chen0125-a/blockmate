@@ -32,7 +32,7 @@ internal sealed class WindowsPetMenu : IDisposable
                 if (options.Tray)
                 {
                     Item(menu, 22, "设置…", !options.HasLauncher);
-                    if(options.Peeking)Item(menu,35,"从边框回来");
+                    if(options.Peeking)Item(menu,35,"返回");
                     if(options.MultipleDisplays)Item(menu,36,"移到下一块屏幕",options.Physical || options.Seat!=0);
                     Item(menu, 4, options.Hidden ? "显示桌宠" : "隐藏桌宠");
                     Item(menu, 0, null);
@@ -40,7 +40,7 @@ internal sealed class WindowsPetMenu : IDisposable
                 }
                 else
                 {
-                    Item(menu,35,options.Peeking?"从边框回来":"靠边探头",options.Physical || options.Seat!=0);
+                    Item(menu,35,options.Peeking?"返回":"靠边探头",options.Physical || options.Seat!=0);
                     Item(menu, 21, "自主活动", options.Physical || options.Peeking, options.Autonomous);
                     Item(menu, 0, null);
                     Item(menu, 31, "双腿前伸坐", options.Physical || options.Peeking, options.Seat==1);

@@ -1,6 +1,5 @@
-"""Render the setup bitmaps from our default atlas with the studio's actual 3D preview."""
+"""Render the setup bitmaps using the featured skin captured from the workbench."""
 import os
-import subprocess
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -10,16 +9,6 @@ ROOT = HERE.parent.parent
 from brand_assets import mark, write as write_icons, INK, GOLD
 
 PAPER = '#fbfaf7'
-
-
-def render_pet():
-    pixels = Image.open(ROOT/'assets/default.png').convert('RGBA')
-    model = HERE/'design/atlas-preview.js'
-    # Render the same six surfaces used in the editor, on a transparent background.
-    js = "require(process.argv[1]);const p=require('fs').readFileSync(0);process.stdout.write(Buffer.from(SkinModel.render(p,136,180,-0.47,0.12)));"
-    raster = subprocess.run(['node','-e',js,str(model)], input=pixels.tobytes(), stdout=subprocess.PIPE,check=True).stdout
-    image = Image.frombytes('RGBA', (136,180), raster)
-    return image.crop(image.getbbox())
 
 
 def make():
@@ -38,7 +27,7 @@ def make():
     pen.line((18,105,160,105),fill='#a396c7',width=1)
     for x in [26,33,40]:pen.rectangle((x,91,x+2,93),fill='#e5ddf4')
     pen.polygon([(17,234),(73,225),(164,231),(164,257),(18,257)],fill='#756b95')
-    pet=render_pet()
+    pet=Image.open(directory/'showcase.png').convert('RGBA')
     panel.paste(pet,(64-pet.width//2,232-pet.height),pet)
     pen.rounded_rectangle((95,245,175,279),radius=7,fill='#c3b6e7')
     pen.rectangle((103,253,112,262),fill=INK)

@@ -27,7 +27,7 @@ internal sealed class DesktopProgram:ApplicationContext
     static void Front(Form f){if(f.WindowState==FormWindowState.Minimized)f.WindowState=FormWindowState.Normal;f.Show();f.Activate();SetForegroundWindow(f.Handle);}
     void InstallIcon(Form f){string exe=Path.Combine(folder,"Blockmate.exe");if(File.Exists(exe)){using(var icon=Icon.ExtractAssociatedIcon(exe))if(icon!=null)f.Icon=(Icon)icon.Clone();}}
     void OpenSettings(){
-        if(settings==null||settings.IsDisposed){settings=new SettingsForm(folder,OpenStudio);InstallIcon(settings);
+        if(settings==null||settings.IsDisposed){settings=new SettingsForm(folder,root,OpenStudio);InstallIcon(settings);
             settings.FormClosing+=delegate(object sender,FormClosingEventArgs e){
                 if(studio==null||studio.Visible)return;
                 if(studio.Dirty)Front(studio);
