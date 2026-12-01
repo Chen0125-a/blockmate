@@ -170,7 +170,10 @@ public partial class Probe
         var w=_loopClient.Width; var h=_loopClient.Height;
         var dest=new Point((int)Math.Round(_loopOrigin+center.X*Ppu-w*.5f),
                            (int)Math.Round(_loopFloor-center.Y*Ppu-h*.5f));
-        var origin=_desktop!.MoveClient(dest);
+        // Keep the camera centred on the physical pose at the screen edges too.
+        // The collision walls already constrain the body. Clamping the entire
+        // transparent window would relocate it when walking takes ownership.
+        var origin=_desktop!.MoveClientWithHorizontalContent(dest,w/2,w/2+1);
         view.LoopPan=new((origin.X+w*.5f-_loopOrigin)/Ppu,(_loopFloor-(origin.Y+h-ProbeConfig.GroundInsetPixels))/Ppu);
         view.UpdateLoopCamera(h);
         _regionDirty=true;

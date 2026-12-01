@@ -6,7 +6,7 @@
 
 ![橘子连帽衫在 Blockmate 工作室中的正面与背面](docs/preview.png)
 
-**[下载 Blockmate 0.6.8 Alpha 安装程序 · Windows x64](https://github.com/Chen0125-a/blockmate/releases/download/v0.6.8-alpha/Blockmate-0.6.8-alpha-Setup-x64.exe)**　·　[便携 ZIP、校验值和版本说明](https://github.com/Chen0125-a/blockmate/releases/tag/v0.6.8-alpha)
+**[下载 Blockmate 0.6.9 Alpha 安装程序 · Windows x64](https://github.com/Chen0125-a/blockmate/releases/download/v0.6.9-alpha/Blockmate-0.6.9-alpha-Setup-x64.exe)**　·　[便携 ZIP、校验值和版本说明](https://github.com/Chen0125-a/blockmate/releases/tag/v0.6.9-alpha)
 
 ## 第一次打开
 
@@ -26,7 +26,7 @@
 
 想分享自己画的皮肤，从 **皮肤库** 打开它，点 **导出 JSON…**。朋友用同一个「导入…」就能试穿，你也可以把这份文件交给 AI 改下一版。
 
-[看图制肤教程](docs/外部AI看图制肤.md) · [下载给 AI 的提示词（TXT）](https://github.com/Chen0125-a/blockmate/releases/download/v0.6.8-alpha/Blockmate-AI-skin-guide.txt)
+[看图制肤教程](docs/外部AI看图制肤.md) · [下载给 AI 的提示词（TXT）](https://github.com/Chen0125-a/blockmate/releases/download/v0.6.9-alpha/Blockmate-AI-skin-guide.txt)
 
 工作室也可导入已有的 `.blockskin`、`.skinstudio`、64×64 或 128×128 的经典宽臂皮肤 PNG，以及只含一件皮肤 JSON 或 .blockskin 的 ZIP。
 

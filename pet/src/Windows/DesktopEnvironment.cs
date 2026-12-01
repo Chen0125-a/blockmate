@@ -178,9 +178,26 @@ public sealed class DesktopEnvironment
         return bounds.Width >= 0 && bounds.Height >= 0;
     }
 
+    private nint _fullscreenWindow;
+
     private bool IsFullscreenOnPrimary(nint foreground, nint primary, Rectangle monitorBounds)
     {
-        if (foreground == 0 || foreground == _hwnd || foreground == Native.GetShellWindow()
+        bool? fullscreen = ClassifyForeground(foreground, primary, monitorBounds);
+        if (fullscreen.HasValue && Native.GetForegroundWindow() == foreground)
+        {
+            _fullscreenWindow = fullscreen.Value ? foreground : 0;
+            return fullscreen.Value;
+        }
+        // While focus is transferring or a capture overlay owns it, preserve a
+        // fullscreen app only as long as its window still covers this monitor.
+        return _fullscreenWindow != 0 && Native.IsWindowVisible(_fullscreenWindow)
+            && !Native.IsIconic(_fullscreenWindow) && CoversMonitor(_fullscreenWindow, primary, monitorBounds);
+    }
+
+    private bool? ClassifyForeground(nint foreground, nint primary, Rectangle monitorBounds)
+    {
+        if (foreground == 0) return null;
+        if (foreground == _hwnd || foreground == Native.GetShellWindow()
             || foreground == Native.GetDesktopWindow() || !Native.IsWindowVisible(foreground) || Native.IsIconic(foreground)) return false;
         if (Native.GetWindowThreadProcessId(foreground, out var process) == 0 || process == _process) return false;
         var className = new StringBuilder(256);
@@ -189,13 +206,18 @@ public sealed class DesktopEnvironment
         // the entire Explorer process, whose ordinary folder windows are apps.
         if (className.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd"
             or "TopLevelWindowForOverflowXamlIsland") return false;
+        if (ResidentShell.IsCaptureOverlay(foreground, process, className.ToString())) return null;
+        return CoversMonitor(foreground, primary, monitorBounds);
+    }
+
+    private static bool CoversMonitor(nint foreground, nint primary, Rectangle monitorBounds)
+    {
         if (Native.MonitorFromWindow(foreground, 0) != primary || !TryReadClientBounds(foreground, out var client)) return false;
-        if (ResidentShell.IsCaptureOverlay(foreground, process, className.ToString())) return false;
         // Conservative coverage heuristic, not an exclusive-fullscreen API.
         // Client bounds avoid mistaking a normal maximized title bar for fullscreen.
         return client.Left <= monitorBounds.Left && client.Top <= monitorBounds.Top
             && client.Right >= monitorBounds.Right && client.Bottom >= monitorBounds.Bottom
-            && Native.GetForegroundWindow() == foreground && Native.IsWindowVisible(foreground) && !Native.IsIconic(foreground);
+            && Native.IsWindowVisible(foreground) && !Native.IsIconic(foreground);
     }
 
     public bool IsInputDesktopAvailable()

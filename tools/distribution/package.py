@@ -17,7 +17,7 @@ from verify_artifacts import check as check_artifacts
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-VERSION = '0.6.8'
+VERSION = '0.6.9'
 ARTIFACT = 'Blockmate-' + VERSION + '-alpha'
 RUNTIME = 'data_DesktopProbe_windows_x86_64'
 DEFAULT_HASH = '95762038bf829a4f3fc6c05485e616e771ea0e8432b819c319ed8c7edae43ee4'
