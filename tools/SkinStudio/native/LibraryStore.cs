@@ -182,6 +182,25 @@ internal sealed class LibraryStore
         Write(path,Json.Serialize(card)+"\n"+Json.Serialize(project),true);
         return new { id=id,revision=card.revision };
     }
+    internal SkinAtlas OpenDraft(string id)
+    {
+        var entry=(Dictionary<string,object>)Call("load",SkinAtlas.Args("id",id));
+        var work=SkinAtlas.FromProject((Dictionary<string,object>)entry["project"]);
+        if(entry.ContainsKey("recovered"))work.Dirty=true;
+        else { work.Id=id;work.Revision=Convert.ToInt32(entry["revision"]); }
+        return work;
+    }
+
+    // Applying a saved design never changes a studio document or saves a copy.
+    internal void Wear(SkinAtlas work)
+    {
+        if(work.Id==null || work.Dirty)
+            throw new InvalidDataException("请先在工作室保存这件作品。");
+        var pixels=SkinView.Fitted(work.Pixels);
+        Call("apply",SkinAtlas.Args("pixels",Convert.ToBase64String(pixels),
+            "sourceWork",work.Id,"bodyProfile",work.BodyProfile));
+    }
+
     object Apply(Dictionary<string,object> args)
     {
         string bodyProfile=SkinAtlas.ReadProfile(args);

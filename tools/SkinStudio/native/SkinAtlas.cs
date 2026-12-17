@@ -149,11 +149,18 @@ internal sealed class SkinAtlas
     internal static Bitmap BitmapFrom(byte[] rgba,int w,int h)
     {
         var bitmap=new Bitmap(w,h,PixelFormat.Format32bppArgb);
-        var bits=bitmap.LockBits(new Rectangle(0,0,w,h),ImageLockMode.WriteOnly,PixelFormat.Format32bppArgb);
-        byte[] data=(byte[])rgba.Clone(); Swap(data);
-        try{for(int y=0;y<h;y++)Marshal.Copy(data,y*w*4,IntPtr.Add(bits.Scan0,y*bits.Stride),w*4);}
-        finally{bitmap.UnlockBits(bits);}
+        WriteFrame(bitmap,(byte[])rgba.Clone());
         return bitmap;
+    }
+    // Takes ownership of a scratch RGBA frame until the next raster pass.
+    internal static void WriteFrame(Bitmap bitmap,byte[] data){
+        int w=bitmap.Width,h=bitmap.Height;
+        Swap(data);
+        var bits=bitmap.LockBits(new Rectangle(0,0,w,h),ImageLockMode.WriteOnly,PixelFormat.Format32bppArgb);
+        try {
+            if(bits.Stride==w*4) Marshal.Copy(data,0,bits.Scan0,data.Length);
+            else for(int y=0;y<h;y++)Marshal.Copy(data,y*w*4,IntPtr.Add(bits.Scan0,y*bits.Stride),w*4);
+        } finally {bitmap.UnlockBits(bits);}
     }
     internal void Export(string path){
         byte[] bgra=(byte[])Pixels.Clone();Swap(bgra);

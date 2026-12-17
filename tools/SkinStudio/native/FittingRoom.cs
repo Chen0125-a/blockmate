@@ -9,7 +9,7 @@ internal sealed class FittingRoom:UserControl
 {
     internal readonly PreviewSurface Stage=new PreviewSurface();
     readonly Label summary=Ink.Label("",8,false,Ink.Muted);
-    readonly CheckBox highlight=new CheckBox{Text="范围",AutoSize=true},near=new CheckBox{Text="相近色",AutoSize=true};
+    readonly CheckBox highlight=new CheckBox{Text="显示范围",AutoSize=true},near=new CheckBox{Text="相近色",AutoSize=true};
     readonly Button apply,compare;
     readonly RadioButton maleOption,femaleOption;
     bool comparing,applying;
@@ -46,7 +46,7 @@ internal sealed class FittingRoom:UserControl
         Button poseButton=null;
         setPosing=delegate(bool on){
             Stage.SetPosing(on);poseButton.Text=on?"完成摆姿":"摆姿势";
-            poseButton.BackColor=on?Ink.Stage:Ink.Paper;poseButton.ForeColor=on?Ink.Text:Ink.Muted;
+            poseButton.BackColor=on?Ink.Selected:Ink.Paper;poseButton.ForeColor=on?Ink.Night:Ink.Muted;
             hint.Text=on?"拖手臂或腿展开，上拖抬头，拖空白转身":orbitHint;
         };
         poseButton=SmallButton("摆姿势",delegate{setPosing(!Stage.Posing);});poseButton.Name="TogglePose";poseButton.Dock=DockStyle.Fill;poses.Controls.Add(poseButton,0,0);
@@ -88,11 +88,11 @@ internal sealed class FittingRoom:UserControl
             FlatStyle=FlatStyle.Flat,Margin=Padding.Empty,Padding=new Padding(4,1,4,1),Font=Ink.Font(9,false),
             TextAlign=ContentAlignment.MiddleCenter,UseVisualStyleBackColor=false,BackColor=Ink.Panel,ForeColor=Ink.Text,Cursor=Cursors.Hand};
         option.FlatAppearance.BorderColor=Ink.Line;
-        option.FlatAppearance.CheckedBackColor=Ink.Stage;
+        option.FlatAppearance.CheckedBackColor=Ink.Selected;
         option.CheckedChanged+=delegate{
-            option.ForeColor=option.Checked?Ink.Text:Ink.Muted;
-            option.FlatAppearance.BorderColor=option.Checked?Ink.Muted:Ink.Line;
-            option.FlatAppearance.MouseOverBackColor=option.Checked?Ink.Stage:Ink.Paper;
+            option.ForeColor=option.Checked?Ink.Night:Ink.Muted;
+            option.FlatAppearance.BorderColor=option.Checked?Ink.Night:Ink.Line;
+            option.FlatAppearance.MouseOverBackColor=option.Checked?Ink.Selected:Ink.Paper;
             option.FlatAppearance.MouseDownBackColor=Ink.Stage;
         };
         option.Click+=delegate{changeProfile(profile);SyncProfile();};

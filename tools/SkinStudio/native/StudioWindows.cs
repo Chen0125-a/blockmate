@@ -18,7 +18,8 @@ internal sealed class LibraryForm:Form
     readonly Label empty=Ink.Label("还没有作品",12,false,Ink.Muted);
     readonly Button first,back,next,last,open;
     internal string SelectedId;
-    internal LibraryForm(LibraryStore library){
+    internal LibraryForm(LibraryStore library):this(library,false){}
+    internal LibraryForm(LibraryStore library,bool wearing){
         SuspendLayout();store=library;Text="我的皮肤库";BackColor=Ink.Panel;ForeColor=Ink.Text;Font=Ink.Font(9,false);
         AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
         Size=new Size(736,504);MinimumSize=new Size(456,320);StartPosition=FormStartPosition.CenterParent;ShowInTaskbar=false;ShowIcon=false;
@@ -32,14 +33,14 @@ internal sealed class LibraryForm:Form
         var shelf=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0,12,0,8),BackColor=Ink.Panel};
         list.Dock=DockStyle.Fill;list.BackColor=Ink.Panel;list.ForeColor=Ink.Text;list.View=View.Tile;list.MultiSelect=false;list.HideSelection=false;
         list.BorderStyle=BorderStyle.None;list.AccessibleName="已保存作品";list.OwnerDraw=true;list.DrawItem+=DrawTile;
-        list.ShowItemToolTips=true;list.DoubleClick+=delegate{AcceptSelection();};
+        list.Name="SavedWorks";list.ShowItemToolTips=true;list.DoubleClick+=delegate{AcceptSelection();};
         list.SelectedIndexChanged+=delegate{if(open!=null)open.Enabled=list.SelectedItems.Count==1&&list.SelectedItems[0].Tag!=null;};
         shelf.Controls.Add(list);empty.Dock=DockStyle.Fill;empty.TextAlign=ContentAlignment.MiddleCenter;shelf.Controls.Add(empty);layout.Controls.Add(shelf,0,2);
         var bottom=StudioForm.Table(6,1);bottom.Dock=DockStyle.Fill;
         for(int i=0;i<4;i++)bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         first=Ink.Button("首页",delegate{LoadPage(0);},false);back=Ink.Button("上一页",delegate{LoadPage(page-1);},false);
-        next=Ink.Button("下一页",delegate{LoadPage(page+1);},false);last=Ink.Button("末页",delegate{LoadPage(pages-1);},false);open=Ink.Button("打开作品",AcceptSelection,true);
+        next=Ink.Button("下一页",delegate{LoadPage(page+1);},false);last=Ink.Button("末页",delegate{LoadPage(pages-1);},false);open=Ink.Button(wearing?"穿到桌宠上":"打开作品",AcceptSelection,true);
         int iCol=0;foreach(Button b in new[]{first,back,next,last}){b.Anchor=AnchorStyles.Left;bottom.Controls.Add(b,iCol++,0);}
         choice.Dock=DockStyle.Fill;choice.Margin=new Padding(4,0,0,0);bottom.Controls.Add(choice,4,0);
         open.Anchor=AnchorStyles.Right;bottom.Controls.Add(open,5,0);layout.Controls.Add(bottom,0,3);AcceptButton=open;
@@ -59,10 +60,18 @@ internal sealed class LibraryForm:Form
         float scale=e.Graphics.DpiX/96f;int pad=(int)Math.Round(8*scale);
         var slot=Rectangle.Inflate(e.Bounds,-2,-2);
         bool selected=e.Item.Selected;
-        using(var brush=new SolidBrush(selected?Ink.Stage:Ink.Panel))e.Graphics.FillRectangle(brush,slot);
+        using(var shape=StudioButton.Rounded(slot,8*scale))
+        using(var brush=new SolidBrush(selected?Ink.Selected:Ink.Panel))
+        using(var pen=new Pen(selected?Ink.Night:Ink.Line,selected?2:1)){
+            e.Graphics.FillPath(brush,shape);
+            e.Graphics.DrawPath(pen,shape);
+        }
         int h=Math.Min(slot.Height-2*pad,(int)Math.Round(60*scale)),w=4*h/5;
         var thumb=new Rectangle(slot.Left+pad,slot.Top+(slot.Height-h)/2,w,h);
-        using(var brush=new SolidBrush(Ink.Paper))e.Graphics.FillRectangle(brush,thumb);
+        var state=e.Graphics.Save();
+        e.Graphics.TranslateTransform(thumb.Left,thumb.Top);
+        StudioArtwork.PaintSky(e.Graphics,new Rectangle(Point.Empty,thumb.Size));
+        e.Graphics.Restore(state);
         int index=images.Images.IndexOfKey(e.Item.ImageKey);
         if(index>=0){
             var previous=e.Graphics.InterpolationMode;var offset=e.Graphics.PixelOffsetMode;
@@ -101,21 +110,21 @@ internal sealed class SettingsForm:Form
 {
     readonly Label startState=Ink.Label("",9,false,Ink.Muted);
     readonly Button startButton;
-    readonly string launcher;
+    readonly string launcher,profileRoot;
     readonly LibraryStore store;
     readonly PreviewSurface model=new PreviewSurface{Dock=DockStyle.Fill,Interactive=false,Outer=false,Cursor=Cursors.Default,TabStop=false,AccessibleName="当前桌宠外观"};
     readonly Timer skinCheck=new Timer{Interval=1000};
     readonly byte[] defaultPixels;
     readonly Panel rail=new Panel(),content=new Panel();
     readonly Panel appearance,general;
-    readonly Label railTitle=Ink.Label("设置",16,true,Ink.Text),groupTitle=Ink.Label("偏好设置",9,false,Ink.Muted);
+    readonly Label railTitle=Ink.Label("设置",16,true,Ink.Text),groupTitle=Ink.Label("Blockmate",10,true,Ink.Night);
     readonly Label skinName=Ink.Label("",13,true,Ink.Text),skinInfo=Ink.Label("",9,false,Ink.Muted);
     readonly Button styleNav,startNav;
     readonly Bitmap styleIcon,startIcon;
     long fileTime=-1,fileLength=-2;
     bool busy,readable,generalSelected;
     internal SettingsForm(string folder,string root,Action studio){
-        store=new LibraryStore(root);defaultPixels=SkinAtlas.Open(Path.Combine(folder,"assets","default.png")).Pixels;
+        profileRoot=root;store=new LibraryStore(root);defaultPixels=SkinAtlas.Open(Path.Combine(folder,"assets","default.png")).Pixels;
         SuspendLayout();launcher=Path.Combine(folder,"Blockmate.exe");Text="设置 · Blockmate";Font=Ink.Font(9,false);ForeColor=Ink.Text;
         AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterScreen;
         BackColor=Ink.Paper;ClientSize=new Size(740,438);MinimumSize=new Size(406,364);
@@ -125,17 +134,21 @@ internal sealed class SettingsForm:Form
         styleIcon=NavIcon(true,dpiScale);startIcon=NavIcon(false,dpiScale);
         styleNav=Navigation("外观",styleIcon,delegate{SelectPage(false);});startNav=Navigation("常规",startIcon,delegate{SelectPage(true);});
         rail.Controls.Add(styleNav);rail.Controls.Add(startNav);
-        appearance=Page("外观","查看桌宠当前穿戴的皮肤。","当前桌宠");
-        var hero=StudioForm.Table(2,1);hero.Dock=DockStyle.Fill;
+        appearance=Page("外观","直接换上已有作品，或去工作室设计新皮肤。","当前穿戴");
+        var hero=StudioForm.Table(3,1);hero.Dock=DockStyle.Fill;
         hero.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,36));hero.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,64));
+        hero.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         model.Margin=new Padding(0,14,16,14);model.SetSkin(defaultPixels);hero.Controls.Add(model,0,0);
         var details=StudioForm.Table(1,4);details.Dock=DockStyle.Fill;
         details.RowStyles.Add(new RowStyle(SizeType.Percent,50));details.RowStyles.Add(new RowStyle(SizeType.Absolute,34));
         details.RowStyles.Add(new RowStyle(SizeType.Absolute,26));details.RowStyles.Add(new RowStyle(SizeType.Percent,50));
         skinName.Dock=skinInfo.Dock=DockStyle.Fill;details.Controls.Add(skinName,0,1);details.Controls.Add(skinInfo,0,2);hero.Controls.Add(details,1,0);
+        var wardrobe=Ink.Button("去换肤",ChooseOutfit,false);
+        wardrobe.Name="ChooseOutfit";wardrobe.AccessibleName="从皮肤库换肤";
+        wardrobe.Anchor=AnchorStyles.Right;hero.Controls.Add(wardrobe,2,0);
         var look=(TableLayoutPanel)appearance.Controls[0];look.Controls.Add(hero,0,4);
         var enter=Ink.Button("打开工作室",studio,true);
-        look.Controls.Add(ActionRow("皮肤工作室",Ink.Label("编辑外观，或使用皮肤库中的作品。",9,false,Ink.Muted),enter),0,6);
+        look.Controls.Add(ActionRow("皮肤工作室",Ink.Label("新建、导入或编辑皮肤。",9,false,Ink.Muted),enter),0,6);
         general=Page("常规","管理 Blockmate 在这台电脑上的启动方式。","Windows 启动");
         var generalBody=(TableLayoutPanel)general.Controls[0];
         startButton=Ink.Button("正在读取",delegate{RefreshStart(readable);},false);
@@ -143,8 +156,26 @@ internal sealed class SettingsForm:Form
         content.Controls.Add(appearance);content.Controls.Add(general);SelectPage(false);RefreshWorn();
         skinCheck.Tick+=delegate{RefreshWorn();};VisibleChanged+=delegate{WatchSelection();};
         SizeChanged+=delegate{WatchSelection();ArrangeShell();};
-        Shown+=delegate{ArrangeShell();RefreshStart(false);};Activated+=delegate{if(Visible)RefreshStart(false);};
+        Shown+=delegate{ArrangeShell();};Activated+=delegate{if(Visible&&generalSelected)RefreshStart(false);};
         ResumeLayout(true);PerformAutoScale();ArrangeShell();
+    }
+    void ChooseOutfit(){
+        try{
+            if(File.Exists(launcher))
+                ProfileBackup.Prepare(profileRoot,new Version(FileVersionInfo.GetVersionInfo(launcher).FileVersion),false);
+            using(var shelf=new LibraryForm(store,true)){
+                if(shelf.ShowDialog(this)==DialogResult.OK)WearSaved(shelf.SelectedId);
+            }
+        }catch(Exception ex){
+            MessageBox.Show(this,ex.Message,"未能更换皮肤",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+        }
+    }
+    void WearSaved(string id){
+        var work=store.OpenDraft(id);
+        if(work.Dirty)throw new InvalidDataException("这件作品需从备份恢复。请在工作室打开并另存后再穿上。");
+        store.Wear(work);
+        fileLength=-2;
+        RefreshWorn();
     }
     static Bitmap NavIcon(bool appearance,float scale){
         int size=(int)Math.Ceiling(18*scale);var icon=new Bitmap(size,size);
@@ -206,7 +237,7 @@ internal sealed class SettingsForm:Form
     void SelectPage(bool useGeneral){
         generalSelected=useGeneral;appearance.Visible=!useGeneral;general.Visible=useGeneral;
         foreach(var b in new[]{styleNav,startNav}){
-            bool selected=(b==startNav)==useGeneral;b.BackColor=selected?Ink.Selected:Ink.Paper;b.FlatAppearance.MouseOverBackColor=Ink.Hover;
+            bool selected=(b==startNav)==useGeneral;b.BackColor=selected?Ink.Selected:Ink.Paper;b.ForeColor=selected?Ink.Night:Ink.Text;b.FlatAppearance.MouseOverBackColor=Ink.Hover;
             b.AccessibleDescription=selected?"当前设置页":"打开设置页";
         }
         WatchSelection();ArrangeShell();

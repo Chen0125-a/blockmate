@@ -17,7 +17,7 @@ from verify_artifacts import check as check_artifacts
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-VERSION = '0.6.9'
+VERSION = '0.7.0'
 ARTIFACT = 'Blockmate-' + VERSION + '-alpha'
 RUNTIME = 'data_DesktopProbe_windows_x86_64'
 DEFAULT_HASH = '95762038bf829a4f3fc6c05485e616e771ea0e8432b819c319ed8c7edae43ee4'
@@ -209,7 +209,23 @@ def wrap_msi(msi, scratch, setup):
                 setup,scratch/'Blockmate.ico',[(msi,'Blockmate.msi'),(HERE/'installer-art/showcase.png','showcase.png')],HERE/'setup.manifest')
 
 
-def build(host, default, wix, out_dir):
+def write_portable(stage, archive):
+    files = {f'Blockmate/{path.relative_to(stage).as_posix()}': path
+             for path in sorted(stage.rglob('*')) if path.is_file()}
+    with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+        for name, path in files.items():
+            z.write(path, name)
+    # A portable preview must stand on its own, even on hosts without MSI ICE.
+    with zipfile.ZipFile(archive) as z:
+        if z.namelist() != list(files):
+            raise ValueError('Portable file list mismatch')
+        for name, path in files.items():
+            if hashlib.sha256(z.read(name)).hexdigest() != digest(path):
+                raise ValueError('Portable file mismatch: ' + name)
+    print('Verified portable files:', len(files))
+
+
+def build(host, default, wix, out_dir, portable_only=False):
     out_dir.mkdir(parents=True,exist_ok=True)
     working = ROOT/'work/distribution-build'; working.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='stage-',dir=working) as d:
@@ -217,16 +233,17 @@ def build(host, default, wix, out_dir):
         product=Product()
         stage_payload(host,stage,scratch,default,product)
         copied(wix/'LICENSE.TXT',stage/'licenses/WIX-INSTALLER-LICENSE.txt')
-        msi=link_msi(stage,scratch,wix,product)
-        setup=scratch/(ARTIFACT+'-Setup-x64.exe')
-        wrap_msi(msi,scratch,setup)
         archive = scratch/(ARTIFACT+'-portable-x64.zip')
-        with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
-            for f in sorted(x for x in stage.rglob('*') if x.is_file()):
-                z.write(f, 'Blockmate/'+f.relative_to(stage).as_posix())
-        check_artifacts(setup, archive, wix)
+        write_portable(stage, archive)
+        artifacts = [archive]
+        if not portable_only:
+            msi=link_msi(stage,scratch,wix,product)
+            setup=scratch/(ARTIFACT+'-Setup-x64.exe')
+            wrap_msi(msi,scratch,setup)
+            check_artifacts(setup, archive, wix)
+            artifacts.insert(0, setup)
         sums = []
-        for file in [setup,archive]:
+        for file in artifacts:
             sums.append(digest(file)+'  '+file.name)
             os.replace(file,out_dir/file.name)
         (out_dir/'SHA256SUMS.txt').write_text('\n'.join(sums)+'\n',encoding='ascii')
@@ -238,5 +255,11 @@ if __name__ == '__main__':
     p.add_argument('--host', type=Path, required=True)
     p.add_argument('--default-skin',type=Path,default=ROOT/'assets/default.png')
     p.add_argument('--wix',type=Path,required=True,help='Official WiX 3.14.1 tools directory')
-    p.add_argument('--out',type=Path,default=ROOT/'build'/(ARTIFACT+'-win-x64'))
-    a=p.parse_args(); build(a.host.resolve(),a.default_skin.resolve(),a.wix.resolve(),a.out.resolve())
+    p.add_argument('--portable-only',action='store_true',help='Build and verify a local ZIP preview without producing an installer')
+    p.add_argument('--out',type=Path)
+    a=p.parse_args()
+    suffix = '-portable-preview' if a.portable_only else '-win-x64'
+    out = a.out or ROOT/'build'/(ARTIFACT+suffix)
+    if a.portable_only and any(out.glob('*-Setup-*.exe')):
+        p.error('Use a separate preview directory to preserve release checksums')
+    build(a.host.resolve(),a.default_skin.resolve(),a.wix.resolve(),out.resolve(),a.portable_only)

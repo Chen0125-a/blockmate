@@ -17,19 +17,38 @@ internal sealed class StudioColorPicker : UserControl
     bool syncing;
     double hue,saturation,value;
     internal Action<Color> Changed;
+    internal Action ReturnToCanvas;
+    internal void FocusColor(){hex.Focus();hex.SelectAll();}
     internal Color Selected {get;private set;}
     internal bool IsValid {get;private set;}
     internal bool EditingValue {get { if(hex.Focused)return true;foreach(var ch in channels)if(ch.ContainsFocus)return true;return false;}}
 
     internal StudioColorPicker(){
-        SuspendLayout();Dock=DockStyle.Fill;BackColor=Ink.Paper;ForeColor=Ink.Text;Font=Ink.Font(9,false);Name="ColorInspector";
+        SuspendLayout();Dock=DockStyle.Fill;BackColor=Ink.Panel;ForeColor=Ink.Text;Font=Ink.Font(9,false);Name="ColorInspector";
         var layout=StudioForm.Table(1,9);layout.Dock=DockStyle.Fill;layout.Padding=new Padding(14,9,14,12);Controls.Add(layout);
         int[] regularRows={40,0,38,22,29,34,0,28,22};
         foreach(int h in regularRows)
             layout.RowStyles.Add(h>0?new RowStyle(SizeType.Absolute,h):new RowStyle(SizeType.Percent,layout.RowStyles.Count==1?64:36));
         var heading=StudioForm.Table(2,1);heading.Dock=DockStyle.Fill;heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var caption=Ink.Label("调色盘",13,true,Ink.Text);caption.Dock=DockStyle.Fill;heading.Controls.Add(caption,0,0);
-        sample.Size=new Size(28,17);sample.Anchor=AnchorStyles.Right;sample.Margin=Padding.Empty;heading.Controls.Add(sample,1,0);layout.Controls.Add(heading,0,0);
+        var accept=Ink.Button("回到绘制",delegate{if(ReturnToCanvas!=null)ReturnToCanvas();},false);
+        accept.Name="BackToDrawing";
+        accept.Padding=new Padding(5,0,5,0);
+        accept.Anchor=AnchorStyles.Right;
+        var headingAction=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty,Width=86};
+        heading.ColumnStyles[1].SizeType=SizeType.Absolute;
+        heading.ColumnStyles[1].Width=86;
+        heading.Controls.Add(headingAction,1,0);
+        headingAction.Controls.Add(accept);accept.Dock=DockStyle.Fill;
+        sample.Size=new Size(28,17);
+        sample.Anchor=AnchorStyles.Right;sample.Margin=Padding.Empty;
+        headingAction.Controls.Add(sample);
+        headingAction.Resize+=delegate{sample.Location=new Point(headingAction.Width-sample.Width,(headingAction.Height-sample.Height)/2);};
+        ParentChanged+=delegate{
+            bool inTab=Parent is TabPage;
+            accept.Visible=inTab;sample.Visible=!inTab;
+        };
+        layout.Controls.Add(heading,0,0);
         var current=StudioForm.Table(2,1);current.Dock=DockStyle.Fill;
         current.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,42));current.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));current.Controls.Add(Caption("HEX"),0,0);
         hex.Anchor=AnchorStyles.Left|AnchorStyles.Right;hex.Margin=Padding.Empty;hex.BackColor=Ink.Panel;hex.Font=new Font("Consolas",10);
@@ -224,7 +243,10 @@ internal sealed class SwatchTable : Control
         for(int i=0;i<colors.Length;i++) {
             Rectangle box=Cell(i); box.Inflate(-1,-1);
             if(box.Width<=1||box.Height<=1) continue;
-            using(var brush=new SolidBrush(colors[i])) e.Graphics.FillRectangle(brush,box);
+            using(var brush=new SolidBrush(colors[i])) {
+                if(box.Width<7||box.Height<7)e.Graphics.FillRectangle(brush,box);
+                else using(var shape=StudioButton.Rounded(box,Math.Min(box.Width,box.Height)*.14f))e.Graphics.FillPath(brush,shape);
+            }
             if(!activeColor.IsEmpty&&colors[i].ToArgb()==activeColor.ToArgb()&&box.Width>=7&&box.Height>=7){
                 int diameter=Math.Max(3,Math.Min(8,Math.Min(box.Width,box.Height)/3));
                 using(var dot=new SolidBrush(colors[i].GetBrightness()>.55?Color.Black:Color.White))
@@ -239,7 +261,8 @@ internal sealed class SwatchTable : Control
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e); if(e.Button!=MouseButtons.Left || !ClientRectangle.Contains(e.Location))return;
-        int i=(e.Y*rows/Height)*columns+(e.X*columns/Width);
+        // Invert Cell's integer boundaries, including the first pixel of a swatch.
+        int i=(((e.Y+1)*rows-1)/Height)*columns+((e.X+1)*columns-1)/Width;
         if(i>=colors.Length)return; Focus(); index=i; Invalidate(); if(Picked!=null) Picked(colors[i]);
     }
     protected override bool IsInputKey(Keys key) { return SpectrumField.IsArrow(key) || (key&Keys.KeyCode)==Keys.Enter || base.IsInputKey(key); }

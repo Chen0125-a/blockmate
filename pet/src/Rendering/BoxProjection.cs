@@ -14,21 +14,24 @@ internal static class BoxProjection
     {
         if (viewportSize.X <= 0 || viewportSize.Y <= 0) throw new InvalidOperationException("Viewport is empty.");
         var result = new List<Point[]>();
-        foreach (var mesh in meshes.Where(m => m.IsVisibleInTree()))
+        Span<Point> corners = stackalloc Point[8];
+        foreach (var mesh in meshes)
         {
-            if(FullTorsoGeometry.FromMesh(mesh.Mesh) is {} surface){
-                result.Add(surface.Project(camera,mesh.GlobalTransform,clientSize,viewportSize));
+            if (!mesh.IsVisibleInTree()) continue;
+            var shape = mesh.Mesh;
+            var transform = mesh.GlobalTransform;
+            if(FullTorsoGeometry.FromMesh(shape) is {} surface){
+                result.Add(surface.Project(camera,transform,clientSize,viewportSize));
                 continue;
             }
-            var bounds = mesh.Mesh.GetAabb();
-            var corners = new List<Point>();
+            var bounds = shape.GetAabb();
             for (var i = 0; i < 8; i++)
             {
-                var screen = camera.UnprojectPosition(mesh.GlobalTransform * bounds.GetEndpoint(i));
-                corners.Add(new Point((int)Math.Round(screen.X * clientSize.Width / viewportSize.X),
-                    (int)Math.Round(screen.Y * clientSize.Height / viewportSize.Y)));
+                var screen = camera.UnprojectPosition(transform * bounds.GetEndpoint(i));
+                corners[i] = new Point((int)Math.Round(screen.X * clientSize.Width / viewportSize.X),
+                    (int)Math.Round(screen.Y * clientSize.Height / viewportSize.Y));
             }
-            result.Add(PolygonHull.Build(corners));
+            result.Add(PolygonHull.BuildBox(corners));
         }
         return result.ToArray();
     }

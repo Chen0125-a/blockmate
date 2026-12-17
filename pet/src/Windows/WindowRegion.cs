@@ -167,6 +167,30 @@ public sealed class WindowRegion : IDisposable
 public static class PolygonHull
 {
     // An ordered convex hull of projected box vertices; degenerate input has no area.
+    // Eight projected corners only. Sort in the caller's stack buffer and
+    // persist just the finished hull, which WindowRegion retains for comparison.
+    internal static Point[] BuildBox(Span<Point> points)
+    {
+        if (points.Length != 8) throw new ArgumentException("Expected eight box corners.");
+        points.Sort(static (a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
+        Span<Point> hull = stackalloc Point[16];
+        int count = 0;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int start = count;
+            for (int j = 0; j < points.Length; j++)
+            {
+                Point point = points[pass == 0 ? j : points.Length - 1 - j];
+                if (count > start && hull[count - 1] == point) continue;
+                while (count >= start + 2 && Cross(hull[count - 2], hull[count - 1], point) <= 0)
+                    count--;
+                hull[count++] = point;
+            }
+            count--;
+        }
+        return count < 3 ? [] : hull[..count].ToArray();
+    }
+
     public static Point[] Build(IReadOnlyList<Point> points)
     {
         ArgumentNullException.ThrowIfNull(points);

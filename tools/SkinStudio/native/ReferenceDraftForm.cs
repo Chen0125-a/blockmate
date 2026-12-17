@@ -74,7 +74,8 @@ internal sealed class ReferenceDraftForm:Form
     }
     void UpdateSelection(){
         int p=part.SelectedIndex,s=side.SelectedIndex;var pixels=draft.Face(p,s);var size=ReferenceDraft.FaceSize(p,s);
-        photoSelections.TryGetValue(p*6+s,out photo.Marked);photo.Invalidate();
+        PointF[] marked;photoSelections.TryGetValue(p*6+s,out marked);
+        photo.Marked=marked;photo.Invalidate();
         hint.Text=photo.Source==null?"选择参考图，再选要保留的身体部位和朝向。":
             SkinView.Parts[p]+" · "+SkinView.Sides[s]+"    "+(pixels!=null&&photo.Points.Count==0?"已取样，可另选部位或重新点选四角。":
             "点选"+Corners[photo.Points.Count]+"    （左上 → 右上 → 右下 → 左下）");

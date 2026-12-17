@@ -25,8 +25,10 @@ internal sealed class LoopRig : IDisposable
     RigidBody3D? wrist;
     RigidBody3D? held;
     Vector3 localHit, target, requested;
-    Vector3 previousPointer, pointerVelocity;
-    float sinceMotion, sampleInterval, gripBrake, lateralSpeed;
+
+    float gripBrake, lateralSpeed;
+    readonly GripPath path = new();
+    float previousResistance = -1;
     float rest, elapsedSinceRelease, sampleClock;
     bool disposed, steady;
     int freeSample;
@@ -154,7 +156,12 @@ internal sealed class LoopRig : IDisposable
         if(next<=limit)entryWall=null;
     }
     static void Shape(CollisionObject3D body,Vector3 size)=>body.AddChild(new CollisionShape3D{ Shape=new BoxShape3D{Size=size,Margin=ThinMargin} });
-    public Dictionary<string,Transform3D> ReadPose()=>parts.ToDictionary(x=>x.Key,x=>x.Value.GlobalTransform);
+    // The solver, renderer and hit test all use the canonical mesh order.
+    public void CopyPoseTo(Span<Transform3D> pose)
+    {
+        for (int i = 0; i < SteveGeometry.Parts.Count; i++)
+            pose[i] = parts[SteveGeometry.Parts[i].Name].GlobalTransform;
+    }
     public void Grab(string name,Vector3 localHit,Vector3 worldTarget)
     {
         if(!localHit.IsFinite()||!worldTarget.IsFinite())throw new ArgumentException("Nonfinite grab coordinates.");
@@ -165,7 +172,9 @@ internal sealed class LoopRig : IDisposable
             delta.X<=.002f && delta.Y<=.002f && delta.Z<=.002f && MathF.Abs(MathF.Max(delta.X,MathF.Max(delta.Y,delta.Z)))<=.004f;
         if(!onSurface)throw new ArgumentException("Grab must be on the visible part surface.");
         this.localHit=localHit;held=parts[name];target=held.GlobalTransform*localHit;requested=worldTarget;
-        lateralSpeed=gripBrake=0;previousPointer=worldTarget;pointerVelocity=Vector3.Zero;sinceMotion=0;sampleInterval=1f/120;
+        lateralSpeed = gripBrake = 0;
+        previousResistance = -1;
+        path.Reset(worldTarget);
         // Only the massless invisible pointer is kinematic. The pin anchors the
         // solver to the exact hit and permits unconstrained body rotation.
         handle=new AnimatableBody3D{Name="PointerHandle",Position=target,SyncToPhysics=false,CollisionLayer=0,CollisionMask=0};
@@ -214,7 +223,7 @@ internal sealed class LoopRig : IDisposable
         float room=Math.Max(0,wall-support)+ThinMargin;
         return hit+side*Math.Min(Math.Abs(aimX-hit),room);
     }
-    public void Tick(double dt,Vector3? pointerTarget)
+    public void Tick(double dt, Vector3? pointerTarget, float displayPeriod)
     {
         if(disposed||dt<=0||dt>.1)return;
         var t=(float)dt;
@@ -223,34 +232,7 @@ internal sealed class LoopRig : IDisposable
             if(pointerTarget is Vector3 point && point.IsFinite())requested=point;
             var goal=new Vector3(Math.Clamp(requested.X,bounds.Position.X,bounds.End.X),
                 Math.Clamp(requested.Y,bounds.Position.Y,bounds.End.Y),Math.Clamp(requested.Z,-Depth,Depth));
-            // Native input commonly holds one coordinate for several Jolt ticks.
-            // A pin whose handle jumps and then stops between mouse samples makes
-            // launch speed depend on which one of those ticks receives button-up.
-            // Reconstruct a short continuous handle trajectory BEFORE release.
-            sinceMotion+=t;
-            Vector3 delta=goal-previousPointer;
-            if(delta.LengthSquared()>1e-10f){
-                float interval=Math.Clamp(sinceMotion,t,.05f);
-                var velocity=(delta/interval).LimitLength(TargetSpeed);
-                float blend=1-MathF.Exp(-interval/.001f);
-                pointerVelocity=pointerVelocity.Lerp(velocity,blend);
-                sampleInterval=interval;
-                sinceMotion=0;previousPointer=goal;
-            }
-            
-            // Several physics ticks can share a Windows input sample. Bridge
-            // packet jitter with its measured slope, then ease back to the real
-            // hit. The tail matches position and velocity at the join.
-            float age=sinceMotion+t;
-            float horizon=MathF.Max(sampleInterval,.025f);
-            float phase=age-.74f*sampleInterval;
-            if(age>horizon)
-            {
-                const float fade=.04f;
-                float past=age-horizon, edge=horizon-.74f*sampleInterval;
-                phase=(edge+(1+edge/fade)*past)*MathF.Exp(-past/fade);
-            }
-            var aim = goal + pointerVelocity * phase;
+            var aim = path.Advance(goal, t, TargetSpeed, displayPeriod);
             aim.X=LimitTorsoAtWall(aim.X);
             target=target.MoveToward(aim,TargetSpeed*t);
             target=new(Math.Clamp(target.X,bounds.Position.X,bounds.End.X),
@@ -269,7 +251,12 @@ internal sealed class LoopRig : IDisposable
             if(diagnostics && freeSample<8)
                 trace?.Invoke("loop-free-sample",new{tick=++freeSample,elapsedSinceRelease,centerOfMass=V(Com()),velocity=V(ComVelocity())});
             bool grounded=floorContacts.Count>0;
-            var v=MaximumSpeed; var w=parts.Values.Max(p=>p.AngularVelocity.Length());
+            float v = 0, w = 0;
+            foreach (var body in parts.Values)
+            {
+                v = Math.Max(v, body.LinearVelocity.Length());
+                w = Math.Max(w, body.AngularVelocity.Length());
+            }
             // After contact only, dissipate low residual motion; never impose a pose or zero velocity.
             bool settling=grounded&&v<1.0f&&w<4f;
             foreach(var p in parts.Values){var damp=settling?3.5f:.10f;if(p.LinearDamp!=damp){p.LinearDamp=damp;p.AngularDamp=settling?5:4;}}
@@ -285,20 +272,29 @@ internal sealed class LoopRig : IDisposable
     // acquired angular momentum without snapping to an imposed direction.
     void StepGripResistance(float dt)
     {
-        float recent = sinceMotion > .04f ? 0f : MathF.Abs(pointerVelocity.X);
+        float recent = path.RecentLateralSpeed;
         lateralSpeed = Mathf.Lerp(lateralSpeed, recent, 1 - MathF.Exp(-dt / .025f));
         float fast = Mathf.SmoothStep(0, 1, Math.Clamp((lateralSpeed - 5.4f) / 3, 0, 1));
-        if (sinceMotion > .04f) fast = 0;
+        if (path.IsStill) fast = 0;
         gripBrake = fast > gripBrake ? fast : Mathf.MoveToward(gripBrake, fast, dt / 4.4f);
         float spin = Mathf.SmoothStep(0, 1, Math.Clamp((held!.AngularVelocity.Length() - 8f) / 4, 0, 1));
         float resistance = MathF.Max(gripBrake, spin);
+        if (resistance != previousResistance)
+        {
+            SetGripResistance(resistance);
+            previousResistance = resistance;
+        }
+        ApplyInternalDrag(Mathf.Lerp(2.5f, 8f, resistance));
+    }
+
+    void SetGripResistance(float resistance)
+    {
         float torqueLimit = Mathf.Lerp(.015f, 1200f, resistance);
         wristCoupler!.SetParamX(Generic6DofJoint3D.Param.AngularMotorForceLimit, torqueLimit);
         wristCoupler.SetParamY(Generic6DofJoint3D.Param.AngularMotorForceLimit, torqueLimit);
         wristCoupler.SetParamZ(Generic6DofJoint3D.Param.AngularMotorForceLimit, torqueLimit);
         wrist!.AngularDamp = Mathf.Lerp(.8f, 35f, resistance);
         foreach (var body in parts.Values) body.AngularDamp = Mathf.Lerp(1.5f, 16f, resistance);
-        ApplyInternalDrag(Mathf.Lerp(2.5f, 8f, resistance));
     }
     // Damp motion relative to the assembly, not its launch velocity. The six
     // physical masses sum to one; these forces cancel in translation.

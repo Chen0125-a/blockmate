@@ -203,8 +203,16 @@ internal static class SkinView
         return RenderProfile(tex,width,height,yaw,pitch,zoom,hits,pose,null);
     }
     internal static byte[] RenderProfile(byte[] tex,int width,int height,double yaw,double pitch,double zoom,short[] hits,PreviewPose pose,string bodyProfile){
+        var output=new byte[width*height*4];
+        RenderInto(tex,width,height,yaw,pitch,zoom,hits,pose,bodyProfile,output,new double[width*height]);
+        return output;
+    }
+    // The live preview owns its buffers. Export and library callers still receive
+    // independent RGBA arrays, never a reference to a future frame.
+    internal static void RenderInto(byte[] tex,int width,int height,double yaw,double pitch,double zoom,
+        short[] hits, PreviewPose pose, string bodyProfile, byte[] output, double[] depth){
         int size=SkinAtlas.SizeOf(tex),scale=size/64;
-        byte[] output=new byte[width*height*4];var depth=new double[width*height];
+        Array.Clear(output,0,output.Length);
         if(hits!=null)Array.Clear(hits,0,hits.Length);
         for(int i=0;i<depth.Length;i++)depth[i]=Double.NegativeInfinity;
         var frames=pose==null||pose.IsNeutral?null:PosedFrames(pose);
@@ -237,13 +245,18 @@ internal static class SkinView
                 if(tex[uv+3]==0)continue;
                 depth[at]=z;
                 if(hits!=null)hits[at]=(short)(uv/4+1);
-                Buffer.BlockCopy(tex,uv,output,at*4,4);
+                CopyPixel(tex, uv, output, at*4);
             }
         }
-        return output;
     }
     // The back, top and base stay flat. On the three affected faces use the
     // same UV-diagonal triangles as the pet; colour and picking share depth/UVs.
+    static void CopyPixel(byte[] src,int source,byte[] dst,int dest){
+        dst[dest]=src[source];
+        dst[dest+1]=src[source+1];
+        dst[dest+2]=src[source+2];
+        dst[dest+3]=src[source+3];
+    }
     static void RenderTorsoFace(Face face,Func<V,V> project,int width,int height,byte[] tex,int size,double[] depth,byte[] output,short[] hits){
         var projected=new V[face.W+1,face.H+1];
         for(int v=0;v<=face.H;v++)for(int u=0;u<=face.W;u++){
@@ -276,7 +289,7 @@ internal static class SkinView
             int pixel=(f.Vv*scale+tv)*size+f.U*scale+tu;
             if(tex[pixel*4+3]==0)continue;
             depth[at]=z;if(hits!=null)hits[at]=(short)(pixel+1);
-            Buffer.BlockCopy(tex,pixel*4,output,at*4,4);
+            CopyPixel(tex, pixel*4, output, at*4);
         }
     }
 }

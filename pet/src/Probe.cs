@@ -612,6 +612,7 @@ public partial class Probe : Node
             _view.Step(_hidden ? 0 : delta);
             _view.Rotating = rotating;
             if (!_hidden && (_regionDirty || _view is PhysicsDesktopView || _clipped && rotating && !held)) RebuildRegion();
+            PacePresentation(delta, wallSeconds);
             _frameMs.Add(delta * 1000);
             _sampleTime += delta;
             if (_sampleTime >= ProbeConfig.SampleSeconds)
@@ -835,9 +836,17 @@ public partial class Probe : Node
         // movement constraint from the same current geometry as hit testing;
         // keep vertical clamping unchanged so the taskbar remains the floor.
         var size = _region!.Snapshot.ClientSize;
-        var points = _view.Project(size, GetViewport().GetVisibleRect().Size).SelectMany(p => p).ToArray();
-        var left = Math.Max(0, points.Min(p => p.X) - ProbeConfig.CharacterEdgePaddingPixels);
-        var right = Math.Min(size.Width, points.Max(p => p.X) + ProbeConfig.CharacterEdgePaddingPixels + 1);
+        var polygons = _view.Project(size, GetViewport().GetVisibleRect().Size);
+        int min = int.MaxValue, max = int.MinValue;
+        foreach (var polygon in polygons)
+        foreach (var point in polygon)
+        {
+            min = Math.Min(min, point.X);
+            max = Math.Max(max, point.X);
+        }
+        if (min > max) return _desktop!.MoveClient(desired);
+        int left = Math.Max(0, min - ProbeConfig.CharacterEdgePaddingPixels);
+        int right = Math.Min(size.Width, max + ProbeConfig.CharacterEdgePaddingPixels + 1);
         return _desktop!.MoveClientWithHorizontalContent(desired, left, right);
     }
 
@@ -1075,8 +1084,10 @@ public partial class Probe : Node
             (_view as PhysicsDesktopView)?.SetPaused(_menuOpen);
         }
         Engine.PhysicsTicksPerSecond = hidden ? ProbeConfig.HiddenFramesPerSecond : _activePhysicsRate;
-        Engine.MaxFps = hidden ? ProbeConfig.HiddenFramesPerSecond : ProbeConfig.FramesPerSecond;
+        _quietSeconds = 0;
+        _refreshCountdown = 0;
         _frameMs.Clear();
+        _wallFrameMs.Clear();
         _sampleTime = 0;
         _log!.Write("visibility", new { hidden, userHidden = _userHidden, snapshot.ForegroundFullscreenOnPrimary,
             snapshot.InputDesktopAvailable, renderEnabled = RenderingServer.RenderLoopEnabled, foreground = ProbeLog.Foreground });

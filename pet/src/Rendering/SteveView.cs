@@ -89,8 +89,10 @@ internal sealed class SteveView : ICharacterView
 
     private void ConfigureViewport(int clientHeight)
     {
-        Camera.Size = clientHeight / PixelsPerUnit;
-        Camera.Position = new Vector3(LoopPan.X, LoopPan.Y + Camera.Size / 2 - ProbeConfig.GroundInsetPixels / PixelsPerUnit, 6);
+        float size = clientHeight / PixelsPerUnit;
+        var position = new Vector3(LoopPan.X, LoopPan.Y + size / 2 - ProbeConfig.GroundInsetPixels / PixelsPerUnit, 6);
+        if (Camera.Size != size) Camera.Size = size;
+        if (Camera.Position != position) Camera.Position = position;
     }
 
     public static float PixelsPerUnit { get; internal set; } = ProbeConfig.CharacterHeightPixels / 2f;

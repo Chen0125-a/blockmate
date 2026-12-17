@@ -11,6 +11,7 @@ namespace DesktopPet;
 public partial class Probe
 {
     private LoopRig? _loopRig;
+    private readonly Transform3D[] _physicsPose = new Transform3D[SteveGeometry.Parts.Count];
     private LoopRecovery? _loopRise;
     private PartHit? _loopHit;
     private bool _loopHeld;
@@ -133,11 +134,11 @@ public partial class Probe
             _loopLegHandoff?.Advance(dt);
             _loopBend=_loopLegHandoff?.LeftBend??0; _loopRightBend=_loopLegHandoff?.RightBend??0;
             if(_loopLegHandoff?.Finished==true)_loopLegHandoff=null;
-            _loopRig.Tick(dt,target);
+            _loopRig.Tick(dt, target, 1f / _interactiveFps);
             if (!_loopHeld && !_loopHit.HasValue && _loopRig.ReadyToRecover)
             {
-                var actual=_loopRig.ReadPose();
-                var settled=SteveGeometry.Parts.Select(p=>actual[p.Name]).ToArray();
+                _loopRig.CopyPoseTo(_physicsPose);
+                var settled = _physicsPose;
                 var margin=(float)FrontEdgeClearancePixels+2;
                 var centerPixel=Math.Clamp(MathF.Round(_loopOrigin+_loopRig.Center.X*Ppu),
                     _loopWork.Left+margin,_loopWork.Right-margin);
@@ -157,8 +158,8 @@ public partial class Probe
         if(_view is not SteveView view || _loopLocals==null) return;
         Transform3D[] poses;
         if(_loopRig!=null){
-            var map=_loopRig.ReadPose();
-            poses=SteveGeometry.Parts.Select(p=>map[p.Name]).ToArray();
+            poses = _physicsPose;
+            _loopRig.CopyPoseTo(poses);
             _loopLegHandoff?.ApplyToView(poses);
         }
         else if(_loopRise!=null) { poses=_loopRise.Sample(_loopRiseTime,out _loopBend); _loopRightBend=_loopBend; }
@@ -166,7 +167,9 @@ public partial class Probe
         for(int i=0;i<poses.Length;i++) view.LoopMeshes[i].GlobalTransform=poses[i];
         view.SetLoopBend(_loopBend,_loopRightBend);
         // Follow the projected bounding box instead of moving the simulated bodies.
-        var center=poses.Aggregate(Vector3.Zero,(sum,t)=>sum+t.Origin)/poses.Length;
+        var center = Vector3.Zero;
+        foreach (var pose in poses) center += pose.Origin;
+        center /= poses.Length;
         var w=_loopClient.Width; var h=_loopClient.Height;
         var dest=new Point((int)Math.Round(_loopOrigin+center.X*Ppu-w*.5f),
                            (int)Math.Round(_loopFloor-center.Y*Ppu-h*.5f));

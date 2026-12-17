@@ -18,6 +18,8 @@ internal sealed class StudioForm:Form
     readonly Label message=Ink.Label("",9,false,Ink.Muted),hover=Ink.Label("",9,false,Ink.Muted),surfaceName=Ink.Label("",9,false,Ink.Muted);
     readonly TextBox title=new TextBox();
     readonly Button[] brushes=new Button[5];
+    readonly StudioWorkspace workspace;
+    readonly Button brushColor;
     readonly ToolTip tips=new ToolTip();
     ToolStripMenuItem undo,redo,grid;
     readonly List<SkinAtlas> earlierWorks=new List<SkinAtlas>(),laterWorks=new List<SkinAtlas>();
@@ -49,7 +51,7 @@ internal sealed class StudioForm:Form
             if(Directory.Exists(folder))System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder){UseShellExecute=true});
             else MessageBox.Show(this,"有已保存作品时，升级会在这里留下皮肤库和当前穿戴的备份。","升级备份");
         });});
-        file.DropDownItems.Add(new ToolStripSeparator());Command(file,"应用到桌宠",Keys.Control|Keys.Enter,Wear);Command(file,"恢复桌宠默认皮肤",Keys.None,Restore);
+        file.DropDownItems.Add(new ToolStripSeparator());Command(file,"保存并穿上",Keys.Control|Keys.Enter,SaveAndWear);Command(file,"恢复桌宠默认皮肤",Keys.None,Restore);
         Command(file,"软件设置…",Keys.None,settings);
         undo=Command(edit,"撤销",Keys.None,delegate{History(false);});redo=Command(edit,"重做",Keys.None,delegate{History(true);});undo.ShortcutKeyDisplayString="Ctrl+Z";redo.ShortcutKeyDisplayString="Ctrl+Y";
         var manual=AddMenu(menu,"创作手册");manual.Alignment=ToolStripItemAlignment.Right;
@@ -70,7 +72,7 @@ internal sealed class StudioForm:Form
         var top=Table(9,1);top.Dock=DockStyle.Fill;top.BackColor=Ink.Paper;top.Padding=new Padding(18,4,14,6);
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         for(int i=2;i<9;i++)top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var brand=Ink.Label("皮肤工作室",17,false,Ink.Text);brand.AutoSize=true;brand.Margin=new Padding(0,0,20,0);brand.Anchor=AnchorStyles.Left;top.Controls.Add(brand,0,0);
+        var brand=new StudioBrand();brand.Margin=new Padding(0,0,10,0);brand.Anchor=AnchorStyles.Left;top.Controls.Add(brand,0,0);
         var namePanel=Table(1,2);namePanel.Dock=DockStyle.Fill;namePanel.Padding=new Padding(4,2,8,0);
         namePanel.RowStyles.Add(new RowStyle(SizeType.Percent,43));namePanel.RowStyles.Add(new RowStyle(SizeType.Percent,57));
         var nl=Ink.Label("作品名称",8,false,Ink.Muted);nl.Dock=DockStyle.Fill;title.Name="WorkTitle";title.AccessibleName="作品名称";title.MaxLength=60;
@@ -92,11 +94,11 @@ internal sealed class StudioForm:Form
         historyBack.Margin=new Padding(9,1,0,1);save.Margin=new Padding(9,1,2,1);
         for(int i=0;i<actions.Length;i++){actions[i].Anchor=AnchorStyles.Right;top.Controls.Add(actions[i],i+2,0);}
         layout.Controls.Add(top,0,1);
-        var body=Table(3,1);body.Dock=DockStyle.Fill;body.BackColor=Ink.Line;body.Padding=new Padding(1);
-        foreach(int n in new[]{41,32,27})body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,n));
+        var body=Table(3,1);body.Dock=DockStyle.Fill;body.BackColor=Ink.Paper;body.Padding=new Padding(8,0,8,0);
+        foreach(int n in new[]{39,35,26})body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,n));
         var drawing=Table(1,6);drawing.BackColor=Ink.Panel;drawing.Dock=DockStyle.Fill;drawing.Padding=new Padding(14,9,14,6);
-        drawing.Margin=new Padding(0,0,1,0);body.Controls.Add(drawing,0,0);
-        foreach(int h in new[]{40,36,34,32,0,27})drawing.RowStyles.Add(h==0?new RowStyle(SizeType.Percent,100):new RowStyle(SizeType.Absolute,h));
+        drawing.Margin=new Padding(0,0,6,0);body.Controls.Add(drawing,0,0);
+        foreach(int h in new[]{40,36,36,33,0,27})drawing.RowStyles.Add(h==0?new RowStyle(SizeType.Percent,100):new RowStyle(SizeType.Absolute,h));
         var bar=Table(5,1);bar.Dock=DockStyle.Fill;bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));for(int i=0;i<4;i++)bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var paint=Ink.Label("绘制",13,true,Ink.Text);paint.Dock=DockStyle.Fill;bar.Controls.Add(paint,0,0);
         var blank=SmallButton("从灰模新建",NewWork);blank.Name="NewGrayDraft";blank.Anchor=AnchorStyles.Right;
@@ -120,54 +122,56 @@ internal sealed class StudioForm:Form
         var toolRow=Table(5,1);toolRow.Dock=DockStyle.Fill;toolRow.BackColor=Ink.Paper;toolRow.Padding=new Padding(2);drawing.Controls.Add(toolRow,0,2);
         for(int i=0;i<5;i++){int j=i;toolRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,20));
             var b=SmallButton(tools[i],delegate{SelectTool((BrushTool)j);});b.AutoSize=false;b.Dock=DockStyle.Fill;b.Margin=new Padding(0,1,i<4?2:0,1);
+            ((StudioButton)b).ToolGlyph=(BrushTool)j;
             b.FlatAppearance.BorderSize=0;b.Padding=Padding.Empty;b.AccessibleName=tools[i];tips.SetToolTip(b,helps[i]);brushes[i]=b;toolRow.Controls.Add(b,i,0);}
-        surfaceName.Dock=DockStyle.Fill;drawing.Controls.Add(surfaceName,0,3);
+        var context=Table(2,1);context.Dock=DockStyle.Fill;
+        context.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        context.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        surfaceName.Dock=DockStyle.Fill;context.Controls.Add(surfaceName,0,0);
+        brushColor=SmallButton("",OpenColors);
+        brushColor.Name="BrushColor";brushColor.Anchor=AnchorStyles.Right;
+        brushColor.AccessibleName="当前画笔颜色，打开调色盘";
+        brushColor.Padding=new Padding(5,0,5,0);
+        tips.SetToolTip(brushColor,"打开调色盘 · 单击色值可输入 HEX");
+        context.Controls.Add(brushColor,1,0);
+        drawing.Controls.Add(context,0,3);
         canvas.Name="FaceCanvas";canvas.Dock=DockStyle.Fill;canvas.Margin=Padding.Empty;drawing.Controls.Add(canvas,0,4);
         hover.Dock=DockStyle.Fill;drawing.Controls.Add(hover,0,5);
-        fitting.Margin=new Padding(0,0,1,0);palette.Margin=Padding.Empty;body.Controls.Add(fitting,1,0);body.Controls.Add(palette,2,0);
-        layout.Controls.Add(body,0,2);message.Padding=new Padding(14,0,0,0);message.Dock=DockStyle.Fill;layout.Controls.Add(message,0,3);
+        fitting.Margin=new Padding(0,0,6,0);palette.Margin=Padding.Empty;body.Controls.Add(fitting,1,0);body.Controls.Add(palette,2,0);
+        workspace=new StudioWorkspace(body,drawing,fitting,palette);
+        layout.Controls.Add(workspace,0,2);message.Padding=new Padding(14,0,0,0);message.Dock=DockStyle.Fill;layout.Controls.Add(message,0,3);
 
-        palette.Changed=delegate(Color c){canvas.ColorValue=c;};
+        palette.Changed=delegate(Color c){
+            canvas.ColorValue=c;
+            brushColor.Text=StudioColorPicker.Hex(c);
+            brushColor.BackColor=c;
+            brushColor.ForeColor=(c.R*299+c.G*587+c.B*114)>145000?Color.Black:Color.White;
+            brushColor.FlatAppearance.BorderColor=Ink.Line;
+        };
+        canvas.Indicate=preview.ShowPixel;
+        palette.ReturnToCanvas=ShowDrawing;
         canvas.Changed=fitting.LivePaint;canvas.StrokeFinished=PixelsEdited;canvas.Hover=delegate(string s){hover.Text=s;};canvas.Pick=ColorChanged;
         title.TextChanged+=delegate{if(doc!=null&&!replacing){doc.Name=title.Text.Trim();doc.Dirty=true;UpdateState();}};
         KeyPreview=true;KeyDown+=KeyShortcut;SelectTool(BrushTool.Pencil);ColorChanged(palette.Selected);
         SkinAtlas active=CurrentWork();Use(active??SkinAtlas.NewGrayDraft());
         Say(active==null?"从灰模开始绘制，保存后可在皮肤库找到作品。":active.Id==null?"已打开当前穿戴的合成外观，可保存为新作品。":"已打开桌宠当前穿戴的库中原作。");
-        var compactTabs=new TabControl{Dock=DockStyle.Fill,Visible=false,Name="CompactWorkspace",AccessibleName="创作面板",
-            Padding=new Point(14,5),DrawMode=TabDrawMode.OwnerDrawFixed,Font=Ink.Font(9,false)};
-        foreach(string panel in new[]{"绘制","三维预览","调色盘"})compactTabs.TabPages.Add(panel);
-        compactTabs.DrawItem+=delegate(object sender,DrawItemEventArgs e){
-            bool selected=e.Index==compactTabs.SelectedIndex;
-            using(var fill=new SolidBrush(selected?Ink.Panel:Ink.Paper))e.Graphics.FillRectangle(fill,e.Bounds);
-            TextRenderer.DrawText(e.Graphics,compactTabs.TabPages[e.Index].Text,e.Font,e.Bounds,selected?Ink.Text:Ink.Muted,
-                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
-            if(selected){using(var pen=new Pen(Ink.Night,Math.Max(1,e.Graphics.DpiX/72f))){
-                e.Graphics.DrawLine(pen,e.Bounds.Left+5,e.Bounds.Bottom-2,e.Bounds.Right-5,e.Bounds.Bottom-2);}}
-            e.DrawFocusRectangle();
-        };
-        var workspace=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};
-        layout.Controls.Remove(body);workspace.Controls.Add(body);workspace.Controls.Add(compactTabs);layout.Controls.Add(workspace,0,2);
-        bool compact=false;
         Action adapt=delegate{
-            double scale=CreateScale();
-            bool narrow=ClientSize.Width<890*scale;
-            if(narrow!=compact){
-                compact=narrow;workspace.SuspendLayout();
-                Control[] panels={drawing,fitting,palette};
-                for(int i=0;i<panels.Length;i++){
-                    if(narrow)compactTabs.TabPages[i].Controls.Add(panels[i]);else body.Controls.Add(panels[i],i,0);
-                }
-                compactTabs.Visible=narrow;body.Visible=!narrow;
-                workspace.ResumeLayout(true);
-            }
-            bool tiny=ClientSize.Width<670*scale;
-            brand.Visible=!narrow;library.Visible=import.Visible=save.Visible=!tiny;
-            export.Visible=!tiny;
-            // The full command set is also available in File on narrow displays.
+            double width=ClientSize.Width/CreateScale();
+            workspace.Adapt(width);
+            brand.Visible=width>=890;
+            library.Visible=import.Visible=save.Visible=export.Visible=width>=670;
         };
         FormClosing+=ClosingStudio;ResumeLayout(true);PerformAutoScale();
         var area=Screen.FromControl(this).WorkingArea;MinimumSize=new Size(Math.Min(MinimumSize.Width,area.Width),Math.Min(MinimumSize.Height,area.Height));
         Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));ClientSizeChanged+=delegate{adapt();};Shown+=delegate{adapt();canvas.Focus();title.SelectionLength=0;};
+    }
+    void OpenColors(){
+        workspace.OpenPalette();
+        palette.FocusColor();
+    }
+    void ShowDrawing(){
+        workspace.OpenDrawing();
+        canvas.Focus();
     }
     double CreateScale(){using(var g=CreateGraphics())return g.DpiX/96.0;}
     static ComboBox Selector(string key,string name){return new ComboBox{ Name=key,AccessibleName=name,DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,BackColor=Ink.Paper,ForeColor=Ink.Text,Margin=new Padding(0,0,4,0),IntegralHeight=true};}
@@ -193,10 +197,16 @@ internal sealed class StudioForm:Form
         if(i>=0){SelectTool((BrushTool)i);e.Handled=true;}
     }
     void SelectTool(BrushTool tool){canvas.Tool=tool;canvas.Cursor=tool==BrushTool.Pan?Cursors.Hand:Cursors.Cross;
-        for(int i=0;i<brushes.Length;i++){bool active=(int)tool==i;var b=brushes[i];b.BackColor=active?Ink.Stage:Ink.Paper;b.ForeColor=active?Ink.Text:Ink.Muted;}}
+        for(int i=0;i<brushes.Length;i++){bool active=(int)tool==i;var b=brushes[i];b.BackColor=active?Ink.Night:Ink.Paper;b.ForeColor=active?Color.White:Ink.Muted;}}
     void ColorChanged(Color c){palette.SetColor(c);}
     void PixelsEdited(){laterWorks.Clear();TrimHistory();palette.Remember();canvas.RefreshPixels();fitting.SelectPixels();UpdateState();}
-    void EditDetail(int p){int face=SkinView.FaceIndex(p,doc.Size);if(face>=0)SelectFace(face/6,face%6,true);}
+    void EditDetail(int p){
+        int face=SkinView.FaceIndex(p,doc.Size);
+        if(face<0)return;
+        SelectFace(face/6,face%6,true);
+        if(workspace.PreviewTab && !preview.Posing)
+            ShowDrawing();
+    }
     void SelectFace(int bodyPart,int face,bool syncControls){
         if(bodyPart<0||face<0||doc==null)return;
         if(syncControls){selecting=true;part.SelectedIndex=bodyPart;side.SelectedIndex=face;selecting=false;}
@@ -228,7 +238,7 @@ internal sealed class StudioForm:Form
         return new SkinAtlas(current,current,"当前穿戴"){BodyProfile=bodyProfile};
     }
     void Use(SkinAtlas d){replacing=true;doc=d;title.Text=d.Name;replacing=false;canvas.Doc=d;canvas.RefreshPixels();fitting.Bind(d);SelectFace(part.SelectedIndex,side.SelectedIndex,false);UpdateState();}
-    void UpdateState(){Text=(Dirty?"● ":"")+(String.IsNullOrWhiteSpace(doc.Name)?"未命名":doc.Name)+" · 皮肤工作室";historyBack.Enabled=undo.Enabled=doc.CanUndo||earlierWorks.Count>0;historyForward.Enabled=redo.Enabled=doc.CanRedo||laterWorks.Count>0;wear.Text=doc.Id!=null&&!Dirty?"穿上这件作品":"保存新作品并穿上";
+    void UpdateState(){Text=(Dirty?"● ":"")+(String.IsNullOrWhiteSpace(doc.Name)?"未命名":doc.Name)+" · 皮肤工作室";historyBack.Enabled=undo.Enabled=doc.CanUndo||earlierWorks.Count>0;historyForward.Enabled=redo.Enabled=doc.CanRedo||laterWorks.Count>0;wear.Text=doc.Id==null?"保存新作品并穿上":Dirty?"保存副本并穿上":"穿上这件作品";
         fine.Enabled=doc.Size==64;fine.Text=doc.Size==64?"精细绘制":"128 × 128";}
     void ChangeProfile(string profile){
         if(doc==null||doc.Editing||doc.BodyProfile==profile)return;
@@ -322,10 +332,11 @@ internal sealed class StudioForm:Form
     }
     internal static Dictionary<string,object> AsMap(object o){var m=o as Dictionary<string,object>;return m??LibraryStore.Json.Deserialize<Dictionary<string,object>>(LibraryStore.Json.Serialize(o));}
     void Library(){Run(delegate{using(var lib=new LibraryForm(store))if(lib.ShowDialog(this)==DialogResult.OK){
-        var entry=AsMap(store.Call("load",SkinAtlas.Args("id",lib.SelectedId)));
-        var next=SkinAtlas.FromProject((Dictionary<string,object>)entry["project"]);bool recovered=entry.ContainsKey("recovered");
-        if(!recovered){next.Id=lib.SelectedId;next.Revision=Convert.ToInt32(entry["revision"]);}else next.Dirty=true;
-        if(!LeaveDraft())return;earlierWorks.Clear();laterWorks.Clear();Use(next);Say(recovered?"已从备份恢复，保存后将生成新作品。":"已打开库中作品 · 第 "+next.Revision+" 版");
+        var next=store.OpenDraft(lib.SelectedId);
+        if(!LeaveDraft())return;
+        // Saving the outgoing draft may have just updated this same entry.
+        if(next.Id==doc.Id && next.Id!=null)next=store.OpenDraft(lib.SelectedId);
+        earlierWorks.Clear();laterWorks.Clear();Use(next);Say(next.Dirty?"已从备份恢复，保存后将生成新作品。":"已打开库中作品 · 第 "+next.Revision+" 版");
     }});}
     string ExportName(){return String.Concat(doc.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));}
     void ExportJson(){Run(delegate{
@@ -341,7 +352,7 @@ internal sealed class StudioForm:Form
             if(backup){var p=doc.Project();SkinAtlas.FromProject(p);SkinAtlas.WriteFile(dlg.FileName,LibraryStore.Utf8.GetBytes(LibraryStore.Json.Serialize(p)));}
             else doc.Export(dlg.FileName);Say("已导出 "+Path.GetFileName(dlg.FileName));}
     });}
-    void Wear(){Run(delegate{store.Call("apply",SkinAtlas.Args("pixels",Convert.ToBase64String(SkinView.Fitted(doc.Pixels)),"sourceWork",doc.Id,"bodyProfile",doc.BodyProfile));Say("桌宠已收到「"+doc.Name+"」的换肤设置。");});}
+    void Wear(){Run(delegate{store.Wear(doc);Say("桌宠已收到「"+doc.Name+"」的换肤设置。");});}
     void Restore(){Run(delegate{store.Call("restore",SkinAtlas.Args());Say("已恢复桌宠默认皮肤。");});}
     protected override void Dispose(bool disposing){if(disposing)tips.Dispose();base.Dispose(disposing);}
 }

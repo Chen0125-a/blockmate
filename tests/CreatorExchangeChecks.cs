@@ -203,6 +203,19 @@ internal static class CreatorExchangeChecks {
             Type surface=canvas.GetType();int cell=(int)surface.GetProperty("Cell",Flags).GetValue(canvas,null);
             Point origin=(Point)surface.GetProperty("Origin",Flags).GetValue(canvas,null);
             var mouse=new MouseEventArgs(MouseButtons.Left,1,origin.X+cell/2,origin.Y+cell/2,0);
+            var locatorStage=Tree(form).Single(c=>c.Name=="ModelPreview");
+            var marker=locatorStage.GetType().GetField("indicated",Flags);
+            var move=new MouseEventArgs(MouseButtons.None,0,mouse.X,mouse.Y,0);
+            Call(surface,canvas,"OnMouseMove",move);
+            int p0=(int)marker.GetValue(locatorStage);
+            Check(p0>=0 && (bool)Call(view,null,"IsBase",p0,64),"Canvas marker must target the base UV");
+            var locatorLayer=(ComboBox)Tree(form).Single(c=>c.Name=="SkinLayer");
+            locatorLayer.SelectedIndex=2;
+            Call(surface,canvas,"OnMouseMove",move);
+            Check((int)marker.GetValue(locatorStage)==p0,"Outer and base locator disagree");
+            Call(surface,canvas,"OnMouseMove",new MouseEventArgs(MouseButtons.None,0,-1,0,0));
+            Check((int)marker.GetValue(locatorStage)==-1 && pixels(document(form)).SequenceEqual(reference),"Hover changed pixels or left stale locator");
+            locatorLayer.SelectedIndex=0;
             Call(studio,form,"ColorChanged",Color.MediumVioletRed);Call(surface,canvas,"OnMouseDown",mouse);Call(surface,canvas,"OnMouseUp",mouse);
             object painted=document(form);Check(!pixels(painted).SequenceEqual(reference),"Can paint on blank");
             Check((bool)atlas.GetField("Dirty",Flags).GetValue(painted)&&!(bool)atlas.GetProperty("Editing",Flags).GetValue(painted,null),"A completed brush stroke produces an unsaved draft");
@@ -337,6 +350,9 @@ internal static class CreatorExchangeChecks {
             return (byte[])Call(atlas,null,"Decode",Convert.FromBase64String((string)saved["pngBase64"]));
         };
         byte[] initial=readWorn(selection);
+        string originalId=(string)json.Deserialize<Dictionary<string,object>>(File.ReadAllText(selection))["sourceWork"];
+        string[] originals=Directory.GetFiles(Path.Combine(root,"StudioLibrary"),"*.work");
+        var originalBytes=originals.ToDictionary(f=>f,f=>File.ReadAllBytes(f));
         using(var form=(Form)Activator.CreateInstance(settingsType,Flags,null,new object[]{folder,root,(Action)delegate{}},null)){
             form.ShowInTaskbar=false;form.StartPosition=FormStartPosition.Manual;form.Location=new Point(-16000,-16000);
             form.Show();Application.DoEvents();
@@ -360,14 +376,79 @@ internal static class CreatorExchangeChecks {
             Call(storeType,store,"Call","restore",new Dictionary<string,object>());expect(basePixels,null);
             wear("soft15");expect(fitted,"soft125");
             File.Delete(selection);expect(basePixels,null);
+            bool clicked=false;
+            form.BeginInvoke(new Action(delegate{
+                var shelf=Application.OpenForms.Cast<Form>().SingleOrDefault(f=>f.GetType().Name=="LibraryForm");
+                if(shelf==null)return;
+                try{
+                    var list=(ListView)Tree(shelf).Single(c=>c.Name=="SavedWorks");
+                    var item=list.Items.Cast<ListViewItem>().Single(i=>(string)i.Tag==originalId);
+                    item.Selected=true;
+                    ((Button)shelf.AcceptButton).PerformClick();
+                    clicked=shelf.DialogResult==DialogResult.OK;
+                }finally{if(!clicked)shelf.Close();}
+            }));
+            ((Button)Tree(form).Single(c=>c.Name=="ChooseOutfit")).PerformClick();
+            Check(clicked,"Settings library selection");
+            expect(initial,"soft125");
+            Check(readWorn(selection).SequenceEqual(initial),"Quick wear changed pixels");
+            Check(Directory.GetFiles(Path.Combine(root,"StudioLibrary"),"*.work").Length==originals.Length &&
+                originals.All(f=>File.ReadAllBytes(f).SequenceEqual(originalBytes[f])),"Quick wear modified library");
         }
     }
+    // Keep this path compatible with 0.6.9. Hold the native preview at the
+    // same physical dimensions even if the studio layout or system DPI changes.
+    static void MeasurePreview(string root,string template){
+        var window=asm.GetType("StudioForm",true);
+        using(var form=(Form)Activator.CreateInstance(window,Flags,null,new object[]{root,template,(Action)delegate{}},null)){
+            form.StartPosition=FormStartPosition.Manual;
+            form.Location=new Point(-16000,-16000);form.ShowInTaskbar=false;
+            form.Show();Application.DoEvents();
+            Call(window,form,"Use",Call(asm.GetType("SkinAtlas",true),null,"Open",template));
+            var model=Tree(form).Single(c=>c.Name=="ModelPreview");
+            model.Dock=DockStyle.None;model.Anchor=AnchorStyles.Left|AnchorStyles.Top;
+            var size=new Size(506,482);model.Size=size;Application.DoEvents();
+            Check(model.Size==size,"Cannot set reference preview size");
+            var allocations=typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread");
+            var times=new double[140];
+            var clock=new System.Diagnostics.Stopwatch();
+            using(var bmp=new Bitmap(size.Width,size.Height)){
+                Action<double> draw=delegate(double yaw){
+                    Call(model.GetType(),model,"SetAngle",yaw);
+                    model.DrawToBitmap(bmp,model.ClientRectangle);
+                };
+                for(int i=0;i<10;i++)draw(.3+i*.02);
+                GC.Collect();GC.WaitForPendingFinalizers();
+                int gc=GC.CollectionCount(2);
+                long start=allocations==null?0:(long)allocations.Invoke(null,null);
+                for(int i=0;i<times.Length;i++){
+                    clock.Restart();draw(i*Math.PI/70);
+                    times[i]=clock.Elapsed.TotalMilliseconds;
+                }
+                long bytes=allocations==null?-1:((long)allocations.Invoke(null,null)-start)/times.Length;
+                Array.Sort(times);
+                Console.WriteLine("506x482 140 frames, median {0:F2} ms, p95 {1:F2} ms, max {2:F2} ms, GC2 {3}, bytes/frame {4}",
+                    times[70],times[133],times.Last(),GC.CollectionCount(2)-gc,bytes);
+            }
+            using(var sha=System.Security.Cryptography.SHA256.Create())
+            using(var bytes=new MemoryStream()){
+                var raster=(Bitmap)model.GetType().GetField("render",Flags).GetValue(model);
+                raster.Save(bytes,System.Drawing.Imaging.ImageFormat.Png);
+                var hits=(short[])model.GetType().GetField("hits",Flags).GetValue(model);
+                var uv=new byte[hits.Length*2];Buffer.BlockCopy(hits,0,uv,0,uv.Length);
+                Console.WriteLine("PNG {0} UV {1}",Convert.ToBase64String(sha.ComputeHash(bytes.ToArray())),
+                    Convert.ToBase64String(sha.ComputeHash(uv)));
+            }
+        }
+    }
+
     [STAThread] static int Main(string[] args){
         try{
             SetProcessDpiAwarenessContext((IntPtr)(-4));Application.EnableVisualStyles();
             asm=Assembly.LoadFrom(Path.GetFullPath(args[0]));var root=Path.GetFullPath(args[1]);var template=Path.GetFullPath(args[2]);
             if(Directory.Exists(root))throw new IOException("Fresh test directory required");
             Directory.CreateDirectory(root);
+            if(args.Length==4 && args[3]=="--measure-preview"){MeasurePreview(root,template);return 0;}
             CheckReference(root);
             CheckBlankWork(Path.Combine(root,"blank-profile"),template);
             var parser=asm.GetType("BlockSkin",true);var atlas=asm.GetType("SkinAtlas",true);var type=asm.GetType("StudioForm",true);
@@ -450,7 +531,7 @@ internal static class CreatorExchangeChecks {
                 var right=Message.Create(male.Handle,0x0100,(IntPtr)Keys.Right,IntPtr.Zero);
                 Check(male.PreProcessMessage(ref right)&&female.Focused,"Arrow right focuses female");
                 CheckProfile(form,male,female,true,"Arrow right selects female");
-                foreach(int width in new[]{630,1100,430,890,850}){
+                foreach(int width in new[]{800,630,1100,430,890,748,747,850}){
                     using(var g=form.CreateGraphics()){
                         float dpi=g.DpiX/96;
                         if(width==430)form.Size=form.MinimumSize;
@@ -458,9 +539,24 @@ internal static class CreatorExchangeChecks {
                     }
                     Application.DoEvents();
                     Check(tabs.Visible==(width<890),"Responsive mode at "+width);
+                    if(width==800 && tabs.SelectedIndex==0)
+                        Check(Tree(form).Single(c=>c.Name=="ModelPreview").Visible,"Missing preview on first resize");
                     if(tabs.Visible)for(int i=0;i<3;i++){
                         tabs.SelectedIndex=i;Application.DoEvents();var child=tabs.TabPages[i].Controls[0];
                         Check(child.Visible&&child.ClientSize.Width>150&&child.ClientSize.Height>120,"Narrow panel "+i);
+                    }
+                    if(tabs.Visible){
+                        tabs.SelectedIndex=0;Application.DoEvents();
+                        var model=Tree(form).Single(c=>c.Name=="ModelPreview");
+                        var faceCanvas=Tree(form).Single(c=>c.Name=="FaceCanvas");
+                        Check(faceCanvas.Visible && model.Visible==(width>=748),"Paired layout at "+width);
+                        if(model.Visible)
+                            Check(faceCanvas.PointToScreen(new Point(faceCanvas.Width,0)).X<=model.PointToScreen(Point.Empty).X,"Preview overlaps drawing");
+                        ((Button)Tree(form).Single(c=>c.Name=="BrushColor")).PerformClick();
+                        Application.DoEvents();Check(tabs.SelectedIndex==2,"Open palette via brush color");
+                        ((Button)Tree(form).Single(c=>c.Name=="BackToDrawing")).PerformClick();
+                        Application.DoEvents();Check(tabs.SelectedIndex==0 && faceCanvas.Visible,"Return to drawing");
+                        CheckProfile(form,male,female,true,"Profile lost after palette visit");
                     }
                     Check(Tree(form).Any(c=>c.Visible&&c is Button&&c.Text.Contains("穿上")),"Wear button clipped");
                     if(tabs.Visible){tabs.SelectedIndex=1;Application.DoEvents();}
@@ -507,8 +603,8 @@ internal static class CreatorExchangeChecks {
             Console.WriteLine("PASS F1 handbook and JSON file import, preview, save, wear, and ZIP compatibility.");
             Console.WriteLine("PASS native embedded guide/sample, 64/128 faces, malformed files, local save+wear+repeat.");
             Console.WriteLine("PASS reference sampling, corner order, undo, empty and partial selections, UV orientation and single-skin ZIP exchange.");
-            Console.WriteLine("PASS preview header clicks and arrow keys, undo/redo, switching works, save/wear/reopen both profiles, minimum and widths 630/850/890/1100, and unclipped header text.");
-            Console.WriteLine("PASS live settings banner follows 64/128 skins, translucent overlays, classic/soft125 and both legacy profiles, restore and missing selection.");
+            Console.WriteLine("PASS preview header clicks and arrow keys, undo/redo, switching works, save/wear/reopen both profiles, palette return, minimum and widths 630/747/748/800/850/890/1100, and unclipped header text.");
+            Console.WriteLine("PASS quick wear leaves source files intact, live settings banner follows 64/128 skins, translucent overlays, classic/soft125 and both legacy profiles, restore and missing selection.");
             return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
     }

@@ -16,10 +16,10 @@ internal sealed class SetupWindow : Form
     private readonly Label status = new Label();
     private readonly Button action = new SetupButton(true), cancel = new SetupButton(false), browse = new SetupButton(false);
     private static readonly Color Canvas = SystemInformation.HighContrast ? SystemColors.Window : Color.White;
-    private static readonly Color Rail = SystemInformation.HighContrast ? SystemColors.Control : Color.FromArgb(246, 248, 250);
-    private static readonly Color Ink = SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(31, 35, 40);
-    private static readonly Color Secondary = SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(92, 99, 108);
-    private static readonly Color Line = SystemInformation.HighContrast ? SystemColors.ControlDark : Color.FromArgb(226, 230, 234);
+    private static readonly Color Rail = SystemInformation.HighContrast ? SystemColors.Control : Color.FromArgb(244, 247, 251);
+    private static readonly Color Ink = SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(26, 38, 57);
+    private static readonly Color Secondary = SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(80, 98, 121);
+    private static readonly Color Line = SystemInformation.HighContrast ? SystemColors.ControlDark : Color.FromArgb(214, 223, 235);
     private static readonly Color ErrorInk = SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(163, 49, 56);
     private readonly Label title = new Label();
     private readonly Label subtitle = new Label();
@@ -196,15 +196,15 @@ internal sealed class SetupButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         if (SystemInformation.HighContrast) { base.OnPaint(e); return; }
-        var ink = Color.FromArgb(32, 35, 39);
+        var ink = Color.FromArgb(26, 38, 57);
         var muted = Color.FromArgb(121, 127, 135);
         Color fill = !Enabled ? Color.FromArgb(242, 244, 246) :
-            primary ? (pressed ? Color.Black : over ? Color.FromArgb(61, 65, 71) : ink) :
-            pressed ? Color.FromArgb(228, 231, 235) : over ? Color.FromArgb(242, 244, 246) : Color.White;
+            primary ? (pressed ? Color.FromArgb(27, 58, 139) : over ? Color.FromArgb(52, 99, 212) : Color.FromArgb(42, 84, 188)) :
+            pressed ? Color.FromArgb(221, 233, 255) : over ? Color.FromArgb(242, 244, 246) : Color.White;
         e.Graphics.Clear(Parent.BackColor); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using (var path = Outline(ClientSize, 6 * Font.Height / 16))
         using (var brush = new SolidBrush(fill))
-        using (var pen = new Pen(primary && Enabled ? fill : Color.FromArgb(211, 216, 221))) {
+        using (var pen = new Pen(primary && Enabled ? fill : Color.FromArgb(214, 223, 235))) {
             e.Graphics.FillPath(brush, path); e.Graphics.DrawPath(pen, path);
         }
         var foreground = !Enabled ? muted : primary ? Color.White : ink;

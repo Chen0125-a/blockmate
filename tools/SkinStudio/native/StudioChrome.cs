@@ -7,6 +7,7 @@ using System.Windows.Forms;
 internal sealed class StudioButton : Button
 {
     bool hover, pressed;
+    internal BrushTool? ToolGlyph;
     internal StudioButton(){DoubleBuffered=true;}
 
     protected override void OnMouseEnter(EventArgs e){hover=true;base.OnMouseEnter(e);Invalidate();}
@@ -32,11 +33,11 @@ internal sealed class StudioButton : Button
         Graphics g=e.Graphics;
         Color parent=Parent==null?Ink.Panel:Parent.BackColor;
         g.Clear(parent);
-        bool dark=BackColor.GetBrightness()<.45f;
+        bool dark=BackColor==Ink.Night || BackColor.GetBrightness()<.45f;
         Color fill=BackColor, text=ForeColor, edge=FlatAppearance.BorderColor;
         if(!Enabled){fill=Ink.Paper;text=Ink.Muted;edge=Ink.Line;}
-        else if(pressed && (hover||!Capture))fill=dark?Color.FromArgb(22,24,27):Ink.Selected;
-        else if(hover)fill=dark?Color.FromArgb(58,62,68):Ink.Hover;
+        else if(pressed && Name!="BrushColor" && (hover||!Capture))fill=dark?Color.FromArgb(27,58,139):Ink.Selected;
+        else if(hover && Name!="BrushColor")fill=dark?Color.FromArgb(52,99,212):Ink.Hover;
         float scale=g.DpiX/96f,stroke=Math.Max(1,scale*.75f);
         RectangleF rect=new RectangleF(stroke/2,stroke/2,Width-stroke-1,Height-stroke-1);
         g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -47,6 +48,17 @@ internal sealed class StudioButton : Button
         }
         var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
         Rectangle label=new Rectangle(Padding.Left,0,Math.Max(0,Width-Padding.Horizontal),Height);
+        if(ToolGlyph.HasValue){
+            int icon=(int)Math.Round(15*scale);
+            int width=TextRenderer.MeasureText(g,Text,Font,Size.Empty,TextFormatFlags.NoPadding).Width;
+            int spacing=icon+(int)Math.Round(5*scale);
+            if(label.Width>=width+spacing+2){
+                int start=(label.Width-width-spacing)/2;
+                StudioArtwork.DrawTool(g,ToolGlyph.Value,text,new RectangleF(start,(Height-icon)/2,icon,icon));
+                label.X+=spacing;label.Width-=spacing;
+                flags|=TextFormatFlags.NoPadding;
+            }
+        }
         if(Image!=null){
             bool after=TextImageRelation==TextImageRelation.TextBeforeImage;
             int iconX=after?label.Right-Image.Width:label.Left;
